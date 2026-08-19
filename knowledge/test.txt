@@ -1,0 +1,11 @@
+Project Raven is a fictional emergency communications system.
+Project Raven uses a device called the Raven Node.
+
+The Raven Node operates on battery power for 18 hours.
+The Raven Node is designed for portable field use.
+
+The emergency activation code for Project Raven is BLUE-742.
+The activation code should only be used during emergency procedures.
+
+The primary maintenance interval for the Raven Node is every 90 days.
+Maintenance includes inspection of the battery and communications hardware.
