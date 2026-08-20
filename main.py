@@ -1,43 +1,30 @@
 import ollama
 import math
+import json
 
-
-# -----------------------------
-# COSINE SIMILARITY
-# -----------------------------
 
 def cosine_similarity(vector_a, vector_b):
-    dot_product = sum(a * b for a, b in zip(vector_a, vector_b))
+    dot_product = sum(
+        a * b for a, b in zip(vector_a, vector_b)
+    )
 
-    magnitude_a = math.sqrt(sum(a * a for a in vector_a))
-    magnitude_b = math.sqrt(sum(b * b for b in vector_b))
+    magnitude_a = math.sqrt(
+        sum(a * a for a in vector_a)
+    )
+
+    magnitude_b = math.sqrt(
+        sum(b * b for b in vector_b)
+    )
 
     return dot_product / (magnitude_a * magnitude_b)
 
 
 # -----------------------------
-# LOAD KNOWLEDGE
+# LOAD SAVED INDEX
 # -----------------------------
 
-with open("knowledge/test.txt", "r") as file:
-    knowledge = file.read()
-
-chunks = knowledge.split("\n\n")
-
-
-# -----------------------------
-# EMBED KNOWLEDGE
-# -----------------------------
-
-chunk_embeddings = []
-
-for chunk in chunks:
-    response = ollama.embed(
-        model="nomic-embed-text",
-        input=chunk
-    )
-
-    chunk_embeddings.append(response["embeddings"][0])
+with open("knowledge/index.json", "r") as file:
+    records = json.load(file)
 
 
 # -----------------------------
@@ -48,7 +35,7 @@ question = input("Ask a question about Project Raven: ")
 
 
 # -----------------------------
-# EMBED QUESTION
+# EMBED ONLY THE QUESTION
 # -----------------------------
 
 response = ollama.embed(
@@ -60,13 +47,15 @@ question_embedding = response["embeddings"][0]
 
 
 # -----------------------------
-# FIND BEST CHUNK
+# SEARCH SAVED EMBEDDINGS
 # -----------------------------
 
 best_chunk = ""
 best_score = -1
 
-for chunk, chunk_embedding in zip(chunks, chunk_embeddings):
+for record in records:
+    chunk = record["text"]
+    chunk_embedding = record["embedding"]
 
     score = cosine_similarity(
         question_embedding,
