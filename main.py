@@ -1,30 +1,24 @@
 import ollama
-import math
 import json
-
-
-def cosine_similarity(vector_a, vector_b):
-    dot_product = sum(
-        a * b for a, b in zip(vector_a, vector_b)
-    )
-
-    magnitude_a = math.sqrt(
-        sum(a * a for a in vector_a)
-    )
-
-    magnitude_b = math.sqrt(
-        sum(b * b for b in vector_b)
-    )
-
-    return dot_product / (magnitude_a * magnitude_b)
+import faiss
+import numpy as np
 
 
 # -----------------------------
-# LOAD SAVED INDEX
+# LOAD METADATA
 # -----------------------------
 
 with open("knowledge/index.json", "r") as file:
     records = json.load(file)
+
+
+# -----------------------------
+# LOAD FAISS INDEX
+# -----------------------------
+
+index = faiss.read_index(
+    "knowledge/vectors.faiss"
+)
 
 
 # -----------------------------
@@ -35,7 +29,7 @@ question = input("Ask a question about Project Raven: ")
 
 
 # -----------------------------
-# EMBED ONLY THE QUESTION
+# EMBED QUESTION
 # -----------------------------
 
 response = ollama.embed(
@@ -47,29 +41,44 @@ question_embedding = response["embeddings"][0]
 
 
 # -----------------------------
-# SEARCH SAVED EMBEDDINGS
+# PREPARE QUESTION FOR FAISS
 # -----------------------------
 
-best_chunk = ""
-best_score = -1
+query_vector = np.array(
+    [question_embedding],
+    dtype="float32"
+)
 
-for record in records:
-    chunk = record["text"]
-    chunk_embedding = record["embedding"]
+faiss.normalize_L2(query_vector)
 
-    score = cosine_similarity(
-        question_embedding,
-        chunk_embedding
+
+# -----------------------------
+# SEARCH FAISS
+# -----------------------------
+
+scores, ids = index.search(
+    query_vector,
+    3
+)
+
+retrieved_chunks = []
+
+for score, record_id in zip(scores[0], ids[0]):
+    retrieved_chunks.append(
+        {
+            "score": score,
+            "text": records[record_id]["text"]
+        }
     )
-
-    if score > best_score:
-        best_score = score
-        best_chunk = chunk
-
 
 # -----------------------------
 # BUILD PROMPT
 # -----------------------------
+
+knowledge_text = "\n\n".join(
+    chunk["text"]
+    for chunk in retrieved_chunks
+)
 
 prompt = f"""
 Use ONLY the information provided in KNOWLEDGE to answer the question.
@@ -78,12 +87,11 @@ If the answer cannot be found in KNOWLEDGE, say:
 "I don't know based on the provided knowledge."
 
 KNOWLEDGE:
-{best_chunk}
+{knowledge_text}
 
 QUESTION:
 {question}
 """
-
 
 # -----------------------------
 # ASK QWEN
@@ -105,10 +113,12 @@ response = ollama.chat(
 # -----------------------------
 
 print("\nRetrieved Knowledge:\n")
-print(best_chunk)
 
-print("\nSimilarity Score:")
-print(best_score)
+for i, chunk in enumerate(retrieved_chunks, start=1):
+    print(f"Result {i}")
+    print(f"Similarity Score: {chunk['score']}")
+    print(chunk["text"])
+    print()
 
 print("\nAI Response:\n")
 print(response["message"]["content"])
