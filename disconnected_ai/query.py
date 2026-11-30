@@ -69,6 +69,32 @@ def ask(
     top_k: int | None = None,
     show_context: bool = True,
 ) -> Answer:
+    """Run RAG and optionally print results for the CLI."""
+    result = answer_question(
+        question,
+        settings=settings,
+        top_k=top_k,
+    )
+
+    if show_context:
+        print("\nRetrieved knowledge:")
+        for i, hit in enumerate(result.hits, start=1):
+            print(f"\n--- Result {i} (score={hit.score:.4f}) ---")
+            print(f"Title: {hit.record.title}")
+            print(hit.record.text[:500] + ("..." if len(hit.record.text) > 500 else ""))
+
+    print("\nAI response:\n")
+    print(result.answer)
+    return result
+
+
+def answer_question(
+    question: str,
+    *,
+    settings: Settings | None = None,
+    top_k: int | None = None,
+) -> Answer:
+    """Quiet RAG call used by the app API and other non-CLI callers."""
     settings = settings or Settings()
     store = KnowledgeStore(settings)
     store.load()
@@ -81,7 +107,6 @@ def ask(
     hits = store.search(query_vector, top_k=top_k or settings.top_k)
 
     client = ollama.Client(host=settings.ollama_host)
-    # Prefer think=False; also strip leaked <think> blocks for older servers.
     response = client.chat(
         model=settings.chat_model,
         messages=[
@@ -92,14 +117,4 @@ def ask(
     )
     raw = response["message"]["content"]
     content = strip_thinking(raw)
-
-    if show_context:
-        print("\nRetrieved knowledge:")
-        for i, hit in enumerate(hits, start=1):
-            print(f"\n--- Result {i} (score={hit.score:.4f}) ---")
-            print(f"Title: {hit.record.title}")
-            print(hit.record.text[:500] + ("..." if len(hit.record.text) > 500 else ""))
-
-    print("\nAI response:\n")
-    print(content)
     return Answer(question=question, answer=content, hits=hits)
