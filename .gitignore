@@ -2,3 +2,19 @@
 __pycache__/
 *.pyc
 .env
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Generated indexes and large offline corpora
+knowledge/*/chunks.json
+knowledge/*/vectors.faiss
+knowledge/*/manifest.json
+knowledge/kiwix/
+knowledge/text_demo/
+data/zim/*.zim
+
+# Keep tiny fixtures and sample docs tracked via force-add when needed
+!data/zim/.gitkeep
+!data/zim/small.zim
