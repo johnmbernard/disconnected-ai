@@ -13,11 +13,11 @@
 
     <div class="shell">
       <header class="masthead">
-        <p class="eyebrow">Offline · DDIL · Local RAG</p>
+        <p class="eyebrow">Offline · DDIL · Test console</p>
         <h1 class="brand">Disconnected AI</h1>
         <p class="tagline">
-          Node console for this backpack box. The primary field UI is the iOS app;
-          this page is the on-box fallback.
+          Ask the local knowledge base. Live RAG uses Ollama + FAISS on this node;
+          sample mode keeps the console usable while we build.
         </p>
         <div class="status-row" id="status-row" aria-live="polite">
           <span class="status-pill" data-state="loading">
@@ -35,14 +35,14 @@
               Questions are answered only from the knowledge base on this machine.
             </p>
             <div class="prompts" id="prompt-chips">
+              <button type="button" data-prompt="What is Project Raven?">
+                What is Project Raven?
+              </button>
+              <button type="button" data-prompt="How long does the Raven Node battery last?">
+                Raven Node battery life
+              </button>
               <button type="button" data-prompt="What is a 100-year flood?">
                 What is a 100-year flood?
-              </button>
-              <button type="button" data-prompt="Explain 100% renewable energy.">
-                Explain 100% renewable energy.
-              </button>
-              <button type="button" data-prompt="What caused the 1808 mystery eruption?">
-                What caused the 1808 mystery eruption?
               </button>
             </div>
           </div>
