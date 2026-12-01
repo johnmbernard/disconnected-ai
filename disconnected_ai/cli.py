@@ -14,6 +14,18 @@ from disconnected_ai.query import ask
 from disconnected_ai.zim import archive_summary
 
 
+def _launch_app(args: argparse.Namespace, settings: Settings) -> int:
+    from disconnected_ai.app import run_app
+
+    run_app(
+        host=args.host,
+        port=args.port,
+        settings=settings,
+        open_browser=not args.no_browser,
+    )
+    return 0
+
+
 def _settings_from_args(args: argparse.Namespace) -> Settings:
     settings = Settings(
         embed_model=args.embed_model,
@@ -116,6 +128,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="Show knowledge-base manifest if present",
     )
 
+    app_parser = sub.add_parser(
+        "app",
+        parents=[shared],
+        help="Launch the local Disconnected AI chat app",
+    )
+    app_parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Bind address for the local app (default: 127.0.0.1)",
+    )
+    app_parser.add_argument(
+        "--port",
+        type=int,
+        default=7860,
+        help="Port for the local app (default: 7860)",
+    )
+    app_parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Do not open a browser window automatically",
+    )
+
     return parser
 
 
@@ -161,6 +195,9 @@ def main(argv: list[str] | None = None) -> int:
             show_context=not args.no_context,
         )
         return 0
+
+    if args.command == "app":
+        return _launch_app(args, settings)
 
     parser.error(f"Unknown command: {args.command}")
     return 2

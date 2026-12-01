@@ -1,0 +1,205 @@
+"""Local web app for Disconnected AI (offline chat UI)."""
+
+from __future__ import annotations
+
+import json
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from disconnected_ai import __version__
+from disconnected_ai.config import DEFAULT_KNOWLEDGE_DIR, DEFAULT_SETTINGS, Settings
+from disconnected_ai.query import answer_question
+
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=4000)
+    top_k: int | None = Field(default=None, ge=1, le=20)
+
+    def cleaned_question(self) -> str:
+        return self.question.strip()
+
+
+def settings_from_env() -> Settings:
+    return Settings(
+        embed_model=os.environ.get(
+            "DISCONNECTED_EMBED_MODEL", DEFAULT_SETTINGS.embed_model
+        ),
+        chat_model=os.environ.get(
+            "DISCONNECTED_CHAT_MODEL", DEFAULT_SETTINGS.chat_model
+        ),
+        ollama_host=os.environ.get(
+            "DISCONNECTED_OLLAMA_HOST", DEFAULT_SETTINGS.ollama_host
+        ),
+        chunk_max_words=int(
+            os.environ.get(
+                "DISCONNECTED_CHUNK_MAX_WORDS", DEFAULT_SETTINGS.chunk_max_words
+            )
+        ),
+        top_k=int(os.environ.get("DISCONNECTED_TOP_K", DEFAULT_SETTINGS.top_k)),
+        knowledge_dir=Path(
+            os.environ.get("DISCONNECTED_KNOWLEDGE_DIR", str(DEFAULT_KNOWLEDGE_DIR))
+        ),
+    )
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    runtime = settings or settings_from_env()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.settings = runtime
+        yield
+
+    app = FastAPI(
+        title="Disconnected AI",
+        version=__version__,
+        lifespan=lifespan,
+    )
+    # Also set immediately so TestClient / early requests always see config.
+    app.state.settings = runtime
+
+    # Allow the iOS simulator / LAN clients to reach the node API.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.get("/api/health")
+    async def health(request: Request) -> dict[str, Any]:
+        cfg: Settings = request.app.state.settings
+        ollama_ok = False
+        models: list[str] = []
+        try:
+            async with httpx.AsyncClient(timeout=2.0) as client:
+                response = await client.get(f"{cfg.ollama_host.rstrip('/')}/api/tags")
+                response.raise_for_status()
+                payload = response.json()
+                models = [item.get("name", "") for item in payload.get("models", [])]
+                ollama_ok = True
+        except Exception:
+            ollama_ok = False
+
+        kb_ready = cfg.metadata_path.is_file() and cfg.faiss_path.is_file()
+        manifest: dict[str, Any] | None = None
+        if cfg.manifest_path.is_file():
+            try:
+                manifest = json.loads(cfg.manifest_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                manifest = None
+
+        return {
+            "ok": ollama_ok and kb_ready,
+            "version": __version__,
+            "ollama": {"ok": ollama_ok, "host": cfg.ollama_host, "models": models},
+            "knowledge": {
+                "ready": kb_ready,
+                "dir": str(cfg.knowledge_dir),
+                "chunk_count": (manifest or {}).get("chunk_count"),
+                "source_type": (manifest or {}).get("source_type"),
+                "source_path": (manifest or {}).get("source_path")
+                or (manifest or {}).get("source_paths"),
+                "embed_model": cfg.embed_model,
+                "chat_model": cfg.chat_model,
+            },
+        }
+
+    @app.post("/api/chat")
+    async def chat(payload: ChatRequest, request: Request) -> JSONResponse:
+        cfg: Settings = request.app.state.settings
+        question = payload.cleaned_question()
+        if not question:
+            raise HTTPException(status_code=422, detail="Question is required.")
+
+        if not (cfg.metadata_path.is_file() and cfg.faiss_path.is_file()):
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    f"Knowledge base not found at {cfg.knowledge_dir}. "
+                    "Run ingest before chatting."
+                ),
+            )
+
+        try:
+            result = answer_question(
+                question,
+                settings=cfg,
+                top_k=payload.top_k,
+            )
+        except Exception as exc:  # noqa: BLE001 - surface to the field UI
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        return JSONResponse(
+            {
+                "question": result.question,
+                "answer": result.answer,
+                "sources": [
+                    {
+                        "score": hit.score,
+                        "title": hit.record.title,
+                        "path": hit.record.path,
+                        "source": hit.record.source,
+                        "text": hit.record.text,
+                        "chunk_index": hit.record.chunk_index,
+                    }
+                    for hit in result.hits
+                ],
+            }
+        )
+
+    @app.get("/")
+    async def index() -> FileResponse:
+        index_path = STATIC_DIR / "index.html"
+        if not index_path.is_file():
+            raise HTTPException(status_code=500, detail="Frontend is missing.")
+        return FileResponse(index_path)
+
+    if STATIC_DIR.is_dir():
+        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    return app
+
+
+app = create_app()
+
+
+def run_app(
+    *,
+    host: str = "127.0.0.1",
+    port: int = 7860,
+    settings: Settings | None = None,
+    open_browser: bool = True,
+) -> None:
+    """Launch the local app server (used by the CLI)."""
+    import threading
+    import time
+    import webbrowser
+
+    import uvicorn
+
+    application = create_app(settings)
+    url = f"http://{host}:{port}"
+    print(f"Disconnected AI app → {url}")
+    print("Press Ctrl+C to stop.")
+
+    if open_browser:
+        def _open() -> None:
+            time.sleep(0.8)
+            webbrowser.open(url)
+
+        threading.Thread(target=_open, daemon=True).start()
+
+    uvicorn.run(application, host=host, port=port, reload=False, log_level="info")

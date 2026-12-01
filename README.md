@@ -13,21 +13,34 @@ Offline AI for **DDIL** environments (Denied, Disrupted, Intermittent, Limited c
 Connected phase: ingest → chunk → embed → FAISS index.  
 Disconnected phase: retrieve top-k chunks → answer with a local Ollama model (RAG).
 
-## Kiwix PoC v1
+## Architecture (Kiwix PoC)
 
-What works today:
+```
+┌─────────────────────────┐         LAN / Wi‑Fi          ┌──────────────────────────┐
+│  iOS app (SwiftUI)      │ ───────────────────────────▶ │  Backpack node           │
+│  field chat UI          │   /api/health  /api/chat     │  Ollama + FAISS + FastAPI│
+└─────────────────────────┘                              └──────────────────────────┘
+```
+
+- **Frontend:** native iOS app under [`ios/`](ios/README.md)
+- **Node API:** `python -m disconnected_ai app` (also serves an optional browser UI)
+- **CLI:** still available for ingest / ask / status on the node itself
+
+## What works today
 
 - Ingest **Kiwix `.zim`** files (HTML → plain text → chunks)
 - Ingest plain `.txt` / `.md` documents (same pipeline)
 - Embed with **Ollama** (`nomic-embed-text` by default)
 - Exact cosine search via **FAISS** `IndexFlatIP`
 - Query with a local chat model (`qwen3:4b` by default)
-- CLI: `zim-info`, `ingest`, `ask`, `status`
+- CLI: `zim-info`, `ingest`, `ask`, `status`, `app`
+- **iOS SwiftUI client** talking to the local node API
 
 ### Layout
 
 ```
-disconnected_ai/     # package (ingest, zim, rag, cli)
+disconnected_ai/     # Python package (ingest, zim, rag, API, CLI)
+ios/                 # SwiftUI iOS app (XcodeGen)
 documents/           # sample plain-text corpora
 data/zim/            # local ZIM archives (gitignored except fixtures)
 knowledge/           # generated indexes (gitignored)
@@ -38,7 +51,7 @@ tests/
 ### Prerequisites
 
 1. Python 3.10+
-2. [Ollama](https://ollama.com) running locally
+2. [Ollama](https://ollama.com) running on the node
 3. Models pulled once while online:
 
 ```bash
@@ -46,7 +59,7 @@ ollama pull nomic-embed-text
 ollama pull qwen3:4b
 ```
 
-### Install
+### Install (node)
 
 ```bash
 python -m venv .venv
@@ -57,7 +70,11 @@ pip install -e .
 
 ### Download a ZIM (online step)
 
-Small demo topic pack (~12 MB):
+```bash
+./scripts/download_demo_zim.sh
+```
+
+Or manually:
 
 ```bash
 mkdir -p data/zim
@@ -65,34 +82,41 @@ curl -L -o data/zim/wikipedia_en_climate-change_mini.zim \
   https://download.kiwix.org/zim/wikipedia/wikipedia_en_climate-change_mini_2026-10.zim
 ```
 
-Larger general knowledge options live at [download.kiwix.org/zim](https://download.kiwix.org/zim/) (`mini` / `nopic` / `maxi`).
-
 ### Build the knowledge base
 
 ```bash
-# Inspect archive
 python -m disconnected_ai zim-info data/zim/wikipedia_en_climate-change_mini.zim
 
-# Smoke test: first 50 articles
 python -m disconnected_ai ingest \
   --zim data/zim/wikipedia_en_climate-change_mini.zim \
   --article-limit 50 \
   --knowledge-dir knowledge/kiwix
-
-# Full mini pack (thousands of articles — slower embed pass)
-python -m disconnected_ai ingest \
-  --zim data/zim/wikipedia_en_climate-change_mini.zim \
-  --knowledge-dir knowledge/kiwix
 ```
 
-Plain text (no ZIM):
+### Run the node API (for the iOS app)
 
 ```bash
-python -m disconnected_ai ingest --text knowledge/test.txt documents/federalist_papers.txt \
-  --knowledge-dir knowledge/text_demo
+# Reachable from a phone on the same LAN
+python -m disconnected_ai app \
+  --host 0.0.0.0 \
+  --port 7860 \
+  --knowledge-dir knowledge/kiwix \
+  --no-browser
 ```
 
-### Ask questions (offline)
+### iOS app
+
+See [`ios/README.md`](ios/README.md):
+
+```bash
+cd ios
+xcodegen generate
+open DisconnectedAI.xcodeproj
+```
+
+Point the app at `http://<node-lan-ip>:7860`.
+
+### CLI ask (on the node)
 
 ```bash
 python -m disconnected_ai ask \
@@ -102,7 +126,7 @@ python -m disconnected_ai ask \
 
 ### Hardware notes
 
-Designed for a portable node: local Ollama + FAISS on CPU is enough for the Kiwix PoC. Prefer `mini` / `nopic` ZIMs and smaller chat models (`qwen3:4b`, `llama3.2:3b`) when disk and RAM are backpack-constrained.
+Designed for a portable node: local Ollama + FAISS on CPU is enough for the Kiwix PoC. Prefer `mini` / `nopic` ZIMs and smaller chat models (`qwen3:4b`, `llama3.2:3b`) when disk and RAM are backpack-constrained. The phone only needs LAN reachability to the node.
 
 ## Development
 
