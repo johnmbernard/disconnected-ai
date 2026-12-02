@@ -127,6 +127,23 @@ python -m disconnected_ai app \
 
 Open `http://127.0.0.1:7860`. For LAN / iOS clients use `--host 0.0.0.0`.
 
+### Synapse ZIM upload (connected admin)
+
+While Synapse is online, open the admin UI to drop/select a `.zim` and kick off a local normalize or ETL job:
+
+```bash
+python -m disconnected_ai app --host 127.0.0.1 --port 7860 --no-browser
+```
+
+1. Open **http://127.0.0.1:7860/synapse** (or click **Synapse** in the chat console nav).
+2. Drop or select a Kiwix `.zim` (fixture: `data/zim/small.zim`).
+3. Keep **Normalize** for extract+chunk without Ollama, or choose **Full ETL** to also embed + FAISS (needs local Ollama).
+4. Click **Start job** and watch status poll until `succeeded`.
+
+Jobs call `python -m etl zim-normalize` under the hood and write solution-package shaped output under `<knowledge-dir>/synapse_jobs/<job-id>/` (`etl-job.json` + `kb/`).
+
+API surface: `POST /api/synapse/upload`, `POST /api/synapse/jobs`, `GET /api/synapse/jobs`, `GET /api/synapse/jobs/{id}`.
+
 ### Hosted web console (`web/`)
 
 ```bash
