@@ -17,10 +17,24 @@ from pydantic import BaseModel, Field
 
 from disconnected_ai import __version__
 from disconnected_ai.config import DEFAULT_KNOWLEDGE_DIR, DEFAULT_SETTINGS, Settings
+from disconnected_ai.demo import answer_demo
 from disconnected_ai.query import answer_question
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+def _demo_forced() -> bool:
+    return os.environ.get("DISCONNECTED_DEMO", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def _kb_ready(cfg: Settings) -> bool:
+    return cfg.metadata_path.is_file() and cfg.faiss_path.is_file()
 
 
 class ChatRequest(BaseModel):
@@ -93,7 +107,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:
             ollama_ok = False
 
-        kb_ready = cfg.metadata_path.is_file() and cfg.faiss_path.is_file()
+        kb_ready = _kb_ready(cfg)
+        demo = _demo_forced() or not (ollama_ok and kb_ready)
         manifest: dict[str, Any] | None = None
         if cfg.manifest_path.is_file():
             try:
@@ -102,18 +117,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 manifest = None
 
         return {
-            "ok": ollama_ok and kb_ready,
+            "ok": True if demo else (ollama_ok and kb_ready),
             "version": __version__,
+            "mode": "sample" if demo else "live",
             "ollama": {"ok": ollama_ok, "host": cfg.ollama_host, "models": models},
             "knowledge": {
-                "ready": kb_ready,
+                "ready": kb_ready or demo,
                 "dir": str(cfg.knowledge_dir),
-                "chunk_count": (manifest or {}).get("chunk_count"),
-                "source_type": (manifest or {}).get("source_type"),
+                "chunk_count": (
+                    7
+                    if demo and not kb_ready
+                    else (manifest or {}).get("chunk_count")
+                ),
+                "source_type": (
+                    "sample"
+                    if demo and not kb_ready
+                    else (manifest or {}).get("source_type")
+                ),
                 "source_path": (manifest or {}).get("source_path")
                 or (manifest or {}).get("source_paths"),
                 "embed_model": cfg.embed_model,
-                "chat_model": cfg.chat_model,
+                "chat_model": "sample-extractive" if demo else cfg.chat_model,
             },
         }
 
@@ -124,28 +148,66 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not question:
             raise HTTPException(status_code=422, detail="Question is required.")
 
-        if not (cfg.metadata_path.is_file() and cfg.faiss_path.is_file()):
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    f"Knowledge base not found at {cfg.knowledge_dir}. "
-                    "Run ingest before chatting."
-                ),
+        top_k = payload.top_k
+        use_demo = _demo_forced() or not _kb_ready(cfg)
+
+        if use_demo:
+            result = answer_demo(question, top_k=top_k or cfg.top_k)
+            return JSONResponse(
+                {
+                    "question": result.question,
+                    "answer": result.answer,
+                    "mode": "sample",
+                    "sources": [
+                        {
+                            "score": hit.score,
+                            "title": hit.record.title,
+                            "path": hit.record.path,
+                            "source": hit.record.source,
+                            "text": hit.record.text,
+                            "chunk_index": hit.record.chunk_index,
+                        }
+                        for hit in result.hits
+                    ],
+                }
             )
 
         try:
             result = answer_question(
                 question,
                 settings=cfg,
-                top_k=payload.top_k,
+                top_k=top_k,
             )
-        except Exception as exc:  # noqa: BLE001 - surface to the field UI
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001 - fall back to sample for field UI
+            # If Ollama/embeddings fail but a KB exists, still keep the console usable.
+            demo = answer_demo(question, top_k=top_k or cfg.top_k)
+            return JSONResponse(
+                {
+                    "question": demo.question,
+                    "answer": (
+                        f"{demo.answer}\n\n"
+                        f"(Live RAG unavailable: {exc})"
+                    ),
+                    "mode": "sample",
+                    "sources": [
+                        {
+                            "score": hit.score,
+                            "title": hit.record.title,
+                            "path": hit.record.path,
+                            "source": hit.record.source,
+                            "text": hit.record.text,
+                            "chunk_index": hit.record.chunk_index,
+                        }
+                        for hit in demo.hits
+                    ],
+                }
+            )
 
         return JSONResponse(
             {
                 "question": result.question,
                 "answer": result.answer,
+                "mode": "live",
                 "sources": [
                     {
                         "score": hit.score,

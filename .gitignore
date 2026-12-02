@@ -6,6 +6,9 @@ __pycache__/
 dist/
 build/
 .pytest_cache/
+web/node_modules/
+web/.next/
+web/out/
 
 # Generated indexes and large offline corpora
 knowledge/*/chunks.json

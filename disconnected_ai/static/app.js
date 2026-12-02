@@ -62,33 +62,51 @@
   function renderStatus(data) {
     statusRow.innerHTML = "";
 
+    const mode = data?.mode || "live";
+    const sample = mode === "sample";
     const ollamaOk = data?.ollama?.ok;
     const kbReady = data?.knowledge?.ready;
-    const overall = ollamaOk && kbReady ? "ok" : ollamaOk || kbReady ? "warn" : "error";
+    const overall = sample
+      ? "warn"
+      : ollamaOk && kbReady
+        ? "ok"
+        : ollamaOk || kbReady
+          ? "warn"
+          : "error";
 
     const nodePill = document.createElement("span");
     nodePill.className = "status-pill";
     nodePill.dataset.state = overall;
     nodePill.innerHTML = `<span class="pulse"></span>${
-      overall === "ok" ? "Node online" : overall === "warn" ? "Partial readiness" : "Node not ready"
+      sample
+        ? "Sample knowledge"
+        : overall === "ok"
+          ? "Node online"
+          : overall === "warn"
+            ? "Partial readiness"
+            : "Node not ready"
     }`;
     statusRow.appendChild(nodePill);
 
     const kbPill = document.createElement("span");
     kbPill.className = "status-pill";
-    kbPill.dataset.state = kbReady ? "ok" : "warn";
+    kbPill.dataset.state = kbReady || sample ? "ok" : "warn";
     const chunks = data?.knowledge?.chunk_count;
-    kbPill.textContent = kbReady
-      ? `Knowledge ready${chunks ? ` · ${chunks} chunks` : ""}`
-      : "Knowledge missing — run ingest";
+    kbPill.textContent = sample
+      ? `Demo corpus${chunks ? ` · ${chunks} chunks` : ""}`
+      : kbReady
+        ? `Knowledge ready${chunks ? ` · ${chunks} chunks` : ""}`
+        : "Knowledge missing — run ingest";
     statusRow.appendChild(kbPill);
 
     const modelPill = document.createElement("span");
     modelPill.className = "status-pill";
-    modelPill.dataset.state = ollamaOk ? "ok" : "error";
-    modelPill.textContent = ollamaOk
-      ? `Model ${data.knowledge.chat_model}`
-      : "Ollama unreachable";
+    modelPill.dataset.state = sample ? "warn" : ollamaOk ? "ok" : "error";
+    modelPill.textContent = sample
+      ? "Extractive sample answers"
+      : ollamaOk
+        ? `Model ${data.knowledge.chat_model}`
+        : "Ollama unreachable";
     statusRow.appendChild(modelPill);
   }
 

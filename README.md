@@ -22,8 +22,9 @@ Disconnected phase: retrieve top-k chunks → answer with a local Ollama model (
 └─────────────────────────┘                              └──────────────────────────┘
 ```
 
-- **Frontend:** native iOS app under [`ios/`](ios/README.md)
-- **Node API:** `python -m disconnected_ai app` (also serves an optional browser UI)
+- **Frontend:** native iOS app under [`ios/`](ios/README.md) + browser test console
+- **Node API:** `python -m disconnected_ai app` (serves the on-box browser UI)
+- **Hosted console:** [`web/`](web/) Next.js playground (sample knowledge, optional live-node proxy)
 - **CLI:** still available for ingest / ask / status on the node itself
 
 ## What works today
@@ -39,7 +40,8 @@ Disconnected phase: retrieve top-k chunks → answer with a local Ollama model (
 ### Layout
 
 ```
-disconnected_ai/     # Python package (ingest, zim, rag, API, CLI)
+disconnected_ai/     # Python package (ingest, zim, rag, API, CLI, static UI)
+web/                 # Hosted Next.js test console (sample + optional node proxy)
 ios/                 # SwiftUI iOS app (XcodeGen)
 documents/           # sample plain-text corpora
 data/zim/            # local ZIM archives (gitignored except fixtures)
@@ -93,15 +95,32 @@ python -m disconnected_ai ingest \
   --knowledge-dir knowledge/kiwix
 ```
 
-### Run the node API (for the iOS app)
+### Run the node API + browser console
 
 ```bash
-# Reachable from a phone on the same LAN
+# Local browser UI + JSON API for the iOS app
+# Without a FAISS index / Ollama, the console falls back to sample knowledge.
 python -m disconnected_ai app \
-  --host 0.0.0.0 \
+  --host 127.0.0.1 \
   --port 7860 \
   --knowledge-dir knowledge/kiwix \
   --no-browser
+```
+
+Open `http://127.0.0.1:7860`. For LAN / iOS clients use `--host 0.0.0.0`.
+
+### Hosted web console (`web/`)
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Uses built-in sample knowledge by default. To proxy at a live backpack node:
+
+```bash
+DISCONNECTED_AI_API_URL=http://127.0.0.1:7860 npm run dev
 ```
 
 ### iOS app
