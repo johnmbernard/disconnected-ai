@@ -120,9 +120,11 @@ gs://<bucket>/solutions/
 
 `.dasol` = ZIP with solution-root contents at archive root (`manifest.json`, `kb/`, `model/`).
 
+The **solution registry API** (`registry/`) implements this key layout on a local filesystem store today and exposes list / publish / download-metadata endpoints. A GCS backend stub keeps the same keys for a later plug-in (signed URLs). See [`registry/README.md`](../../registry/README.md).
+
 ## iOS installer expectations
 
-1. Download `.dasol` while online (registry / signed URL — later workstream).
+1. Download `.dasol` while online via registry download metadata (`GET /api/registry/solutions/{slug}/{version}/download`).
 2. Unpack to a **staging** directory (not the active path).
 3. Validate root manifest against schema + `format_version`.
 4. Verify `files` checksums; confirm `kb/` trio and `model/` paths exist.

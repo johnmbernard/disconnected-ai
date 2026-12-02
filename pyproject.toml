@@ -24,10 +24,11 @@ dependencies = [
 [project.scripts]
 disconnected-ai = "disconnected_ai.cli:main"
 disconnected-ai-etl = "etl.__main__:main"
+disconnected-ai-registry = "disconnected_ai_registry.__main__:main"
 
 [tool.setuptools.packages.find]
-where = [".", "package"]
-include = ["disconnected_ai*", "etl*", "disconnected_ai_package*"]
+where = [".", "package", "registry"]
+include = ["disconnected_ai*", "etl*", "disconnected_ai_package*", "disconnected_ai_registry*"]
 
 [tool.setuptools.package-data]
 disconnected_ai = ["static/**/*"]
