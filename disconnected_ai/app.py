@@ -24,6 +24,8 @@ from disconnected_ai.jobs import JOB_MANAGER, JobMode, ensure_upload_dir
 from disconnected_ai.kb_status import sample_snapshot
 from disconnected_ai.query import answer_question
 from disconnected_ai.zim import archive_summary
+from disconnected_ai_registry.api import attach_registry
+from disconnected_ai_registry.store import SolutionStore, get_store
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -89,12 +91,18 @@ def settings_from_env() -> Settings:
     )
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    registry_store: SolutionStore | None = None,
+) -> FastAPI:
     runtime = settings or settings_from_env()
+    store = registry_store or get_store()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.settings = runtime
+        app.state.registry_store = store
         yield
 
     app = FastAPI(
@@ -104,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     # Also set immediately so TestClient / early requests always see config.
     app.state.settings = runtime
+    attach_registry(app, store)
 
     # Allow the iOS simulator / LAN clients to reach the node API.
     app.add_middleware(

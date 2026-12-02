@@ -43,16 +43,18 @@ Disconnected phase: retrieve top-k chunks → answer with a local Ollama model (
 disconnected_ai/     # Python package (ingest, zim, rag, API, CLI, static UI)
 etl/                 # Synapse ETL jobs (ZIM normalize → package kb/ artifacts)
 package/             # Solution package layout + format (LAYOUT, manifest, validator)
+registry/            # Solution registry API (list/publish/download; local store → GCS later)
 web/                 # Hosted Next.js test console (sample + optional node proxy)
 ios/                 # SwiftUI iOS app (XcodeGen)
 documents/           # sample plain-text corpora
 data/zim/            # local ZIM archives (gitignored except fixtures)
+data/registry/       # local Cloud Store mock (gitignored)
 knowledge/           # generated indexes (gitignored)
 legacy/              # original exploratory scripts
 tests/
 ```
 
-Solution packages (KB + on-device model + root manifest): [`package/`](package/README.md). Shared on-disk layout [`package/LAYOUT.md`](package/LAYOUT.md) — ETL owns `kb/`; package format owns root `manifest.json` and `model/`.
+Solution packages (KB + on-device model + root manifest): [`package/`](package/README.md). Shared on-disk layout [`package/LAYOUT.md`](package/LAYOUT.md) — ETL owns `kb/`; package format owns root `manifest.json` and `model/`. Registry API: [`registry/`](registry/README.md).
 
 ### Prerequisites
 
@@ -143,6 +145,24 @@ python -m disconnected_ai app --host 127.0.0.1 --port 7860 --no-browser
 Jobs call `python -m etl zim-normalize` under the hood and write solution-package shaped output under `<knowledge-dir>/synapse_jobs/<job-id>/` (`etl-job.json` + `kb/`).
 
 API surface: `POST /api/synapse/upload`, `POST /api/synapse/jobs`, `GET /api/synapse/jobs`, `GET /api/synapse/jobs/{id}`.
+
+### Solution registry (list / publish / download)
+
+Local mock of Cloud Store (same object key layout as future GCS). Mounted on the node app:
+
+```bash
+# Seed the example package, then query via the running app — or:
+python -m disconnected_ai_registry seed
+python -m disconnected_ai app --host 127.0.0.1 --port 7860 --no-browser
+
+curl -s http://127.0.0.1:7860/api/registry/solutions | python -m json.tool
+curl -s -X POST http://127.0.0.1:7860/api/registry/publish \
+  -H 'Content-Type: application/json' \
+  -d '{"path":"package/examples/general-knowledge-0.1.0"}' | python -m json.tool
+curl -OJ http://127.0.0.1:7860/api/registry/solutions/general-knowledge/0.1.0/archive
+```
+
+See [`registry/README.md`](registry/README.md). No GCP provisioning; set `DISCONNECTED_REGISTRY_BACKEND=gcs` only after Cloud Store is wired.
 
 ### Hosted web console (`web/`)
 
