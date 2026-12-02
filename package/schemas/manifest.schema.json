@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://disconnected-ai.local/schemas/solution-manifest-v1.json",
+  "title": "Disconnected AI solution package manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format_version",
+    "name",
+    "slug",
+    "version",
+    "replace_policy",
+    "created_at",
+    "kb",
+    "model",
+    "files"
+  ],
+  "properties": {
+    "format_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Package contract version. Must be 1 for this schema."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Human-readable solution title."
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "description": "Stable machine identifier."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+      "description": "Semver of this solution build."
+    },
+    "replace_policy": {
+      "type": "string",
+      "const": "device_singleton",
+      "description": "v1: install replaces any prior active solution on the device."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC build timestamp (ISO-8601)."
+    },
+    "min_app_version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+      "description": "Minimum iOS app semver that can install this package."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["zim", "dump", "other"]
+        },
+        "label": { "type": "string" }
+      }
+    },
+    "kb": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "const": "kb",
+          "description": "ETL-owned directory; do not redefine contents here."
+        },
+        "files": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["chunks.json", "manifest.json", "vectors.faiss"]
+          },
+          "description": "ETL artifacts present under kb/. chunks.json + manifest.json required; vectors.faiss when embed ran."
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "status", "descriptor", "weights"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "const": "model"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["placeholder", "ready"]
+        },
+        "descriptor": {
+          "type": "string",
+          "pattern": "^model/.+"
+        },
+        "weights": {
+          "type": "string",
+          "pattern": "^model/.+"
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sha256"],
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    }
+  }
+}

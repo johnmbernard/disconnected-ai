@@ -42,7 +42,7 @@ Disconnected phase: retrieve top-k chunks → answer with a local Ollama model (
 ```
 disconnected_ai/     # Python package (ingest, zim, rag, API, CLI, static UI)
 etl/                 # Synapse ETL jobs (ZIM normalize → package kb/ artifacts)
-package/             # Shared solution-package layout conventions
+package/             # Solution package layout + format (LAYOUT, manifest, validator)
 web/                 # Hosted Next.js test console (sample + optional node proxy)
 ios/                 # SwiftUI iOS app (XcodeGen)
 documents/           # sample plain-text corpora
@@ -51,6 +51,8 @@ knowledge/           # generated indexes (gitignored)
 legacy/              # original exploratory scripts
 tests/
 ```
+
+Solution packages (KB + on-device model + root manifest): [`package/`](package/README.md). Shared on-disk layout [`package/LAYOUT.md`](package/LAYOUT.md) — ETL owns `kb/`; package format owns root `manifest.json` and `model/`.
 
 ### Prerequisites
 
