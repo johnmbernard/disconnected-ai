@@ -1,0 +1,45 @@
+{
+  "format_version": 1,
+  "name": "General Knowledge",
+  "slug": "general-knowledge",
+  "version": "0.1.0",
+  "replace_policy": "device_singleton",
+  "created_at": "2026-12-02T20:53:28Z",
+  "min_app_version": "0.1.0",
+  "kb": {
+    "path": "kb",
+    "files": [
+      "chunks.json",
+      "manifest.json",
+      "vectors.faiss"
+    ]
+  },
+  "model": {
+    "path": "model",
+    "status": "placeholder",
+    "descriptor": "model/model.json",
+    "weights": "model/weights.placeholder"
+  },
+  "files": {
+    "kb/chunks.json": {
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    "kb/vectors.faiss": {
+      "sha256": "0b591d72baa0bfdc9b5ba08f91d8496ab65b6ddaf3ec1f413db3224cab50bdbc"
+    },
+    "kb/manifest.json": {
+      "sha256": "998f859851f5032349863225e394461323b7c220da64d60aa54ace7be7612200"
+    },
+    "model/model.json": {
+      "sha256": "6d7a029f34aecc92afac8627d9d1a601b6161f30b06a0c7c6d0e4b7ccf66a6f2"
+    },
+    "model/weights.placeholder": {
+      "sha256": "9bae7926f1d18b44f9b3d7d931f29f59fee63b6695c3b51ff1b5cd9ae0c025a8"
+    }
+  },
+  "source": {
+    "type": "zim",
+    "label": "scaffold"
+  },
+  "description": "v1 fixture: ZIM-shaped KB stubs + on-device model placeholder."
+}

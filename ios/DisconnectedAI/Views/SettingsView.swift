@@ -2,48 +2,82 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var solutionStore: SolutionStore
     @EnvironmentObject private var chatModel: ChatViewModel
-    @Environment(\.dismiss) private var dismiss
+    @State private var confirmWipe = false
+    @State private var wipeError: String?
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("http://192.168.1.20:7860", text: $settings.nodeBaseURL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                    Stepper("Top-K retrieval: \(settings.topK)", value: $settings.topK, in: 1...10)
-                } header: {
-                    Text("Backpack node")
-                } footer: {
-                    Text("Run `python -m disconnected_ai app --host 0.0.0.0` on the portable node, then point this app at that LAN IP.")
-                }
+            ZStack {
+                AtmosphereBackground()
+                Form {
+                    Section {
+                        LabeledContent("Version", value: settings.appVersionLabel)
+                        LabeledContent("Bundle ID", value: Bundle.main.bundleIdentifier ?? "—")
+                        Toggle("Use mock registry", isOn: $settings.useMockRegistry)
+                    } header: {
+                        Text("App")
+                    } footer: {
+                        Text("Mock registry ships bundled General Knowledge fixtures. Remote GCP registry lands after Cloud Store auth — no cloud models at query time.")
+                    }
 
-                Section("Node status") {
-                    LabeledContent("Reachable", value: chatModel.health == nil ? "No" : "Yes")
-                    LabeledContent("Knowledge", value: chatModel.health?.knowledge.ready == true ? "Ready" : "Missing")
-                    LabeledContent("Chat model", value: chatModel.health?.knowledge.chatModel ?? "—")
-                    if let error = chatModel.lastError {
-                        Text(error)
+                    Section {
+                        if let manifest = solutionStore.activeManifest {
+                            LabeledContent("Name", value: manifest.name)
+                            LabeledContent("Slug", value: manifest.slug)
+                            LabeledContent("Version", value: manifest.version)
+                            LabeledContent("Model", value: manifest.model.status.rawValue)
+                            LabeledContent("Replace policy", value: manifest.replacePolicy.rawValue)
+                        } else {
+                            Text("None installed")
+                                .foregroundStyle(DAITheme.muted)
+                        }
+                        Button("Remove installed solution", role: .destructive) {
+                            confirmWipe = true
+                        }
+                        .disabled(!solutionStore.hasActiveSolution)
+                    } header: {
+                        Text("Active solution")
+                    }
+
+                    Section {
+                        Text("1. Generate the Xcode project with XcodeGen.\n2. Open DisconnectedAI.xcodeproj in Xcode 15+.\n3. Select an iPhone simulator or a signed device team.\n4. Product → Archive for TestFlight / App Store Connect.")
                             .font(.footnote)
-                            .foregroundStyle(DAITheme.danger)
+                            .foregroundStyle(DAITheme.muted)
+                    } header: {
+                        Text("TestFlight / App Store")
+                    } footer: {
+                        Text("Signing and Apple Developer account belong to Beastnard. Drop a 1024×1024 icon into AppIcon before store submission.")
                     }
-                    Button("Refresh health") {
-                        Task { await chatModel.refreshHealth() }
+
+                    if let wipeError {
+                        Section {
+                            Text(wipeError)
+                                .foregroundStyle(DAITheme.danger)
+                                .font(.footnote)
+                        }
                     }
                 }
+                .scrollContentBackground(.hidden)
             }
-            .scrollContentBackground(.hidden)
-            .background(DAITheme.background.ignoresSafeArea())
-            .navigationTitle("Settings")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                        .foregroundStyle(DAITheme.signal)
+            .navigationTitle("About")
+            .navigationBarTitleDisplayMode(.inline)
+            .alert("Remove solution?", isPresented: $confirmWipe) {
+                Button("Cancel", role: .cancel) {}
+                Button("Remove", role: .destructive) {
+                    do {
+                        try solutionStore.wipeAllSolutions()
+                        chatModel.clearTranscript()
+                        chatModel.refreshStatus()
+                        wipeError = nil
+                    } catch {
+                        wipeError = error.localizedDescription
+                    }
                 }
+            } message: {
+                Text("Deletes the active package from Application Support. You can download again from Library while online.")
             }
         }
-        .preferredColorScheme(.dark)
     }
 }
