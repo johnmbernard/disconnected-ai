@@ -109,14 +109,16 @@
       if (job.result?.chunk_count != null) {
         resultBits.push(`${job.result.chunk_count} chunks`);
       }
-      if (job.result?.articles_extracted != null) {
-        resultBits.push(`${job.result.articles_extracted} articles`);
+      if (job.result?.embed) {
+        resultBits.push("embedded");
       }
-      if (job.result?.artifact_path) {
+      if (job.result?.kb_dir) {
+        resultBits.push(job.result.kb_dir);
+      } else if (job.result?.artifact_path) {
         resultBits.push(job.result.artifact_path);
       }
-      if (job.result?.knowledge_dir) {
-        resultBits.push(job.result.knowledge_dir);
+      if (job.out_dir && !resultBits.includes(job.out_dir)) {
+        resultBits.push(job.out_dir);
       }
 
       card.innerHTML = `

@@ -75,9 +75,14 @@ def test_synapse_page_and_upload_normalize_job(client: TestClient, tmp_path: Pat
 
     assert final["status"] == "succeeded", final.get("error")
     assert final["result"] is not None
-    assert final["result"]["chunk_count"] >= 0
+    assert final["result"]["job"] == "zim-normalize"
+    assert final["result"]["embed"] is False
+    assert (final["result"]["chunk_count"] or 0) >= 1
     artifact = Path(final["result"]["artifact_path"])
     assert artifact.is_file()
+    kb_dir = Path(final["result"]["kb_dir"])
+    assert (kb_dir / "chunks.json").is_file()
+    assert (kb_dir / "manifest.json").is_file()
 
     listed = client.get("/api/synapse/jobs").json()
     assert any(item["id"] == job_id for item in listed["jobs"])

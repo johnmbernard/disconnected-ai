@@ -1,32 +1,36 @@
 """Local async job runner for Synapse ZIM normalize / ETL.
 
-Jobs run in background threads on the connected Synapse node. No cloud
-models or GCP — normalize extracts/chunks locally; ETL wraps ingest_zim.
+Jobs run in background threads on the connected Synapse node and call the
+shared ``etl.zim_normalize`` job (#6). No cloud models or GCP.
 """
 
 from __future__ import annotations
 
-import json
+import re
 import threading
 import traceback
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from disconnected_ai.chunking import chunk_text
 from disconnected_ai.config import DEFAULT_ZIM_DIR, Settings
-from disconnected_ai.zim import archive_summary, iter_articles
 
 JobMode = Literal["normalize", "etl"]
 JobStatus = Literal["queued", "running", "succeeded", "failed"]
 
 UPLOAD_DIR = DEFAULT_ZIM_DIR / "uploads"
+_SLUG = re.compile(r"[^a-z0-9]+")
 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def solution_id_from_name(name: str) -> str:
+    slug = _SLUG.sub("-", name.strip().lower()).strip("-")
+    return slug or "general-knowledge"
 
 
 @dataclass
@@ -38,6 +42,7 @@ class SynapseJob:
     solution_name: str
     article_limit: int | None
     knowledge_dir: str
+    out_dir: str
     created_at: str
     updated_at: str
     message: str = ""
@@ -70,15 +75,19 @@ class JobManager:
         if path.suffix.lower() != ".zim":
             raise ValueError("Only .zim archives are supported.")
 
+        knowledge_dir = Path(settings.knowledge_dir).resolve()
+        job_id = str(uuid.uuid4())
+        out_dir = knowledge_dir / "synapse_jobs" / job_id
         now = utc_now()
         job = SynapseJob(
-            id=str(uuid.uuid4()),
+            id=job_id,
             status="queued",
             mode=mode,
             zim_path=str(path),
             solution_name=solution_name.strip() or "General Knowledge",
             article_limit=article_limit,
-            knowledge_dir=str(Path(settings.knowledge_dir).resolve()),
+            knowledge_dir=str(knowledge_dir),
+            out_dir=str(out_dir),
             created_at=now,
             updated_at=now,
             message="Queued for Synapse normalize/ETL",
@@ -103,7 +112,7 @@ class JobManager:
         with self._lock:
             jobs = sorted(
                 self._jobs.values(),
-                key=lambda job: job.created_at,
+                key=lambda item: item.created_at,
                 reverse=True,
             )
             return jobs[:limit]
@@ -119,15 +128,12 @@ class JobManager:
         self._update(
             job_id,
             status="running",
-            message="Normalize/ETL started",
+            message="Calling etl zim-normalize…",
         )
         try:
             job = self.get(job_id)
             assert job is not None
-            if job.mode == "etl":
-                result = self._run_etl(job, settings)
-            else:
-                result = self._run_normalize(job, settings)
+            result = self._run_zim_normalize(job, settings)
             self._update(
                 job_id,
                 status="succeeded",
@@ -143,69 +149,38 @@ class JobManager:
                 error=f"{exc}\n{traceback.format_exc(limit=4)}",
             )
 
-    def _run_normalize(self, job: SynapseJob, settings: Settings) -> dict[str, Any]:
-        """Extract + chunk without embeddings (local stub for connected admin)."""
-        zim_path = Path(job.zim_path)
-        summary = archive_summary(zim_path)
-        docs: list[dict[str, Any]] = []
-        chunk_count = 0
-        for article in iter_articles(
-            zim_path,
-            limit=job.article_limit,
-            min_chars=1,
-        ):
-            pieces = chunk_text(article.text, max_words=settings.chunk_max_words)
-            chunk_count += len(pieces)
-            docs.append(
-                {
-                    "title": article.title,
-                    "path": article.path,
-                    "chars": len(article.text),
-                    "chunks": len(pieces),
-                }
-            )
+    def _run_zim_normalize(
+        self,
+        job: SynapseJob,
+        settings: Settings,
+    ) -> dict[str, Any]:
+        """Kick off the shared ETL job (normalize or embed+FAISS)."""
+        from etl.zim_normalize import run_zim_normalize
 
-        out_dir = Path(job.knowledge_dir) / "synapse_jobs" / job.id
-        out_dir.mkdir(parents=True, exist_ok=True)
-        artifact = {
-            "job_id": job.id,
-            "mode": "normalize",
-            "solution_name": job.solution_name,
-            "source_type": "zim",
-            "source_path": str(zim_path),
-            "article_limit": job.article_limit,
-            "articles_extracted": len(docs),
-            "chunk_count": chunk_count,
-            "chunk_max_words": settings.chunk_max_words,
-            "zim": summary,
-            "articles": docs,
-            "created_at": utc_now(),
-        }
-        artifact_path = out_dir / "normalize.json"
-        artifact_path.write_text(json.dumps(artifact, indent=2), encoding="utf-8")
-        return {
-            "artifact_path": str(artifact_path),
-            "articles_extracted": len(docs),
-            "chunk_count": chunk_count,
-            "zim": summary,
-        }
-
-    def _run_etl(self, job: SynapseJob, settings: Settings) -> dict[str, Any]:
-        """Full local ETL: normalize path wrapped through ingest_zim → FAISS."""
-        from disconnected_ai.ingest import ingest_zim
-
-        summary = ingest_zim(
+        embed = job.mode == "etl"
+        etl_job = run_zim_normalize(
             job.zim_path,
-            settings=settings,
+            job.out_dir,
             article_limit=job.article_limit,
             min_chars=1,
+            embed=embed,
+            chunk_max_words=settings.chunk_max_words,
+            embed_model=settings.embed_model,
+            ollama_host=settings.ollama_host,
+            solution_id=solution_id_from_name(job.solution_name),
         )
+        ingest = etl_job.get("ingest") or {}
         return {
-            "knowledge_dir": summary.get("knowledge_dir"),
-            "chunk_count": summary.get("chunk_count"),
-            "dimensions": summary.get("dimensions"),
-            "manifest": summary.get("manifest"),
+            "job": etl_job.get("job"),
+            "solution_id": etl_job.get("solution_id"),
             "solution_name": job.solution_name,
+            "out": etl_job.get("out"),
+            "kb_dir": etl_job.get("kb_dir"),
+            "embed": etl_job.get("embed"),
+            "chunk_count": ingest.get("chunk_count"),
+            "dimensions": ingest.get("dimensions"),
+            "embedded": ingest.get("embedded"),
+            "artifact_path": str(Path(job.out_dir) / "etl-job.json"),
         }
 
 

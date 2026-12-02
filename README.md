@@ -137,8 +137,10 @@ python -m disconnected_ai app --host 127.0.0.1 --port 7860 --no-browser
 
 1. Open **http://127.0.0.1:7860/synapse** (or click **Synapse** in the chat console nav).
 2. Drop or select a Kiwix `.zim` (fixture: `data/zim/small.zim`).
-3. Keep **Normalize** for extract+chunk without Ollama, or choose **Full ETL** to run `ingest_zim` (needs Ollama embeddings).
+3. Keep **Normalize** for extract+chunk without Ollama, or choose **Full ETL** to also embed + FAISS (needs local Ollama).
 4. Click **Start job** and watch status poll until `succeeded`.
+
+Jobs call `python -m etl zim-normalize` under the hood and write solution-package shaped output under `<knowledge-dir>/synapse_jobs/<job-id>/` (`etl-job.json` + `kb/`).
 
 API surface: `POST /api/synapse/upload`, `POST /api/synapse/jobs`, `GET /api/synapse/jobs`, `GET /api/synapse/jobs/{id}`.
 

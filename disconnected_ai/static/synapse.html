@@ -88,14 +88,14 @@
                 <input type="radio" name="mode" value="normalize" checked />
                 <span>
                   <strong>Normalize</strong>
-                  Extract + chunk locally (no Ollama required)
+                  Run <code>etl zim-normalize</code> → package <code>kb/</code> (no Ollama)
                 </span>
               </label>
               <label class="mode-option">
                 <input type="radio" name="mode" value="etl" />
                 <span>
                   <strong>Full ETL</strong>
-                  Embed + FAISS index via the existing ingest pipeline
+                  Same job with embeddings + FAISS (<code>--embed</code>, local Ollama)
                 </span>
               </label>
             </fieldset>
