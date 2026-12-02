@@ -17,7 +17,8 @@ from pydantic import BaseModel, Field
 
 from disconnected_ai import __version__
 from disconnected_ai.config import DEFAULT_KNOWLEDGE_DIR, DEFAULT_SETTINGS, Settings
-from disconnected_ai.demo import answer_demo
+from disconnected_ai.demo import DEMO_CHUNKS, answer_demo
+from disconnected_ai.kb_status import sample_snapshot
 from disconnected_ai.query import answer_question
 
 
@@ -116,6 +117,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except json.JSONDecodeError:
                 manifest = None
 
+        sample_meta = sample_snapshot(
+            knowledge_dir=cfg.knowledge_dir,
+            chunks=DEMO_CHUNKS,
+        )
+        using_sample_kb = demo and not kb_ready
+
         return {
             "ok": True if demo else (ollama_ok and kb_ready),
             "version": __version__,
@@ -125,17 +132,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "ready": kb_ready or demo,
                 "dir": str(cfg.knowledge_dir),
                 "chunk_count": (
-                    7
-                    if demo and not kb_ready
+                    sample_meta.chunk_count
+                    if using_sample_kb
                     else (manifest or {}).get("chunk_count")
                 ),
                 "source_type": (
                     "sample"
-                    if demo and not kb_ready
+                    if using_sample_kb
                     else (manifest or {}).get("source_type")
                 ),
-                "source_path": (manifest or {}).get("source_path")
-                or (manifest or {}).get("source_paths"),
+                "source_path": (
+                    sample_meta.source_paths
+                    if using_sample_kb
+                    else (
+                        (manifest or {}).get("source_path")
+                        or (manifest or {}).get("source_paths")
+                    )
+                ),
+                "titles": sample_meta.titles if using_sample_kb else None,
                 "embed_model": cfg.embed_model,
                 "chat_model": "sample-extractive" if demo else cfg.chat_model,
             },

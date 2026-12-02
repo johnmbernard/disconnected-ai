@@ -9,6 +9,7 @@ build/
 web/node_modules/
 web/.next/
 web/out/
+web/tsconfig.tsbuildinfo
 
 # Generated indexes and large offline corpora
 knowledge/*/chunks.json

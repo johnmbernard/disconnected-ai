@@ -40,10 +40,11 @@ def test_chat_sample_mode_without_knowledge():
     client = TestClient(create_app(Settings(knowledge_dir=ROOT / "knowledge" / "missing")))
     response = client.post(
         "/api/chat",
-        json={"question": "How long does the Raven Node battery last?"},
+        json={"question": "What is a 100-year flood?"},
     )
     assert response.status_code == 200
     payload = response.json()
     assert payload["mode"] == "sample"
-    assert "18 hours" in payload["answer"]
+    assert "1%" in payload["answer"] or "100-year" in payload["answer"].lower()
     assert payload["sources"]
+    assert all("raven" not in (s.get("title") or "").lower() for s in payload["sources"])
