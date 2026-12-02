@@ -1,15 +1,17 @@
-"""Local web app for Disconnected AI (offline chat UI)."""
+"""Local web app for Disconnected AI (offline chat UI + Synapse admin)."""
 
 from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,11 +20,14 @@ from pydantic import BaseModel, Field
 from disconnected_ai import __version__
 from disconnected_ai.config import DEFAULT_KNOWLEDGE_DIR, DEFAULT_SETTINGS, Settings
 from disconnected_ai.demo import DEMO_CHUNKS, answer_demo
+from disconnected_ai.jobs import JOB_MANAGER, JobMode, ensure_upload_dir
 from disconnected_ai.kb_status import sample_snapshot
 from disconnected_ai.query import answer_question
+from disconnected_ai.zim import archive_summary
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+_SAFE_ZIM_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 def _demo_forced() -> bool:
@@ -44,6 +49,21 @@ class ChatRequest(BaseModel):
 
     def cleaned_question(self) -> str:
         return self.question.strip()
+
+
+class SynapseJobRequest(BaseModel):
+    zim_path: str = Field(..., min_length=1)
+    solution_name: str = Field(default="General Knowledge", max_length=200)
+    article_limit: int | None = Field(default=50, ge=1, le=50_000)
+    mode: Literal["normalize", "etl"] = "normalize"
+
+
+def _safe_zim_filename(name: str) -> str:
+    base = Path(name or "upload.zim").name
+    cleaned = _SAFE_ZIM_NAME.sub("_", base).strip("._") or "upload.zim"
+    if not cleaned.lower().endswith(".zim"):
+        cleaned = f"{cleaned}.zim"
+    return cleaned
 
 
 def settings_from_env() -> Settings:
@@ -242,6 +262,90 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not index_path.is_file():
             raise HTTPException(status_code=500, detail="Frontend is missing.")
         return FileResponse(index_path)
+
+    @app.get("/synapse")
+    async def synapse_admin() -> FileResponse:
+        """Connected Synapse admin: ZIM upload + normalize/ETL kickoff."""
+        page = STATIC_DIR / "synapse.html"
+        if not page.is_file():
+            raise HTTPException(status_code=500, detail="Synapse admin UI is missing.")
+        return FileResponse(page)
+
+    @app.post("/api/synapse/upload")
+    async def synapse_upload(file: UploadFile = File(...)) -> dict[str, Any]:
+        filename = _safe_zim_filename(file.filename or "")
+        if not filename.lower().endswith(".zim"):
+            raise HTTPException(status_code=400, detail="Upload a .zim archive.")
+
+        upload_dir = ensure_upload_dir()
+        dest = upload_dir / filename
+        # Avoid clobbering: suffix with counter if needed.
+        if dest.exists():
+            stem = dest.stem
+            for index in range(1, 10_000):
+                candidate = upload_dir / f"{stem}-{index}.zim"
+                if not candidate.exists():
+                    dest = candidate
+                    break
+
+        try:
+            with dest.open("wb") as handle:
+                shutil.copyfileobj(file.file, handle)
+        finally:
+            await file.close()
+
+        if dest.stat().st_size == 0:
+            dest.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail="Empty upload rejected.")
+
+        try:
+            summary = archive_summary(dest)
+        except Exception as exc:  # noqa: BLE001
+            dest.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=400,
+                detail=f"Not a readable ZIM archive: {exc}",
+            ) from exc
+
+        return {
+            "ok": True,
+            "filename": dest.name,
+            "path": str(dest.resolve()),
+            "size": dest.stat().st_size,
+            "zim": summary,
+        }
+
+    @app.post("/api/synapse/jobs")
+    async def synapse_create_job(
+        payload: SynapseJobRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        cfg: Settings = request.app.state.settings
+        mode: JobMode = payload.mode
+        try:
+            job = JOB_MANAGER.create(
+                zim_path=payload.zim_path,
+                settings=cfg,
+                mode=mode,
+                solution_name=payload.solution_name,
+                article_limit=payload.article_limit,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return job.to_dict()
+
+    @app.get("/api/synapse/jobs")
+    async def synapse_list_jobs() -> dict[str, Any]:
+        return {"jobs": [job.to_dict() for job in JOB_MANAGER.list_jobs()]}
+
+    @app.get("/api/synapse/jobs/{job_id}")
+    async def synapse_get_job(job_id: str) -> dict[str, Any]:
+        job = JOB_MANAGER.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Job not found.")
+        return job.to_dict()
 
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

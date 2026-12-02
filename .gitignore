@@ -18,6 +18,8 @@ knowledge/*/manifest.json
 knowledge/kiwix/
 knowledge/text_demo/
 data/zim/*.zim
+data/zim/uploads/*
+knowledge/*/synapse_jobs/
 
 # Local ETL / package build outputs
 /tmp-packages/
@@ -27,3 +29,4 @@ data/zim/*.zim
 # Keep tiny fixtures and sample docs tracked via force-add when needed
 !data/zim/.gitkeep
 !data/zim/small.zim
+!data/zim/uploads/.gitkeep

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Synapse · ZIM upload</title>
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body>
+    <div class="atmosphere" aria-hidden="true"></div>
+    <div class="grid-fade" aria-hidden="true"></div>
+
+    <div class="shell synapse-shell">
+      <header class="masthead">
+        <nav class="top-nav" aria-label="Console navigation">
+          <a href="/">Chat console</a>
+          <a href="/synapse" aria-current="page">Synapse</a>
+        </nav>
+        <p class="eyebrow">Connected · Synapse admin</p>
+        <h1 class="brand">Synapse</h1>
+        <p class="tagline">
+          Drop a Kiwix ZIM while online. Synapse normalizes the archive and can
+          kick off the local ETL job that builds solution knowledge artifacts.
+        </p>
+        <div class="status-row" id="status-row" aria-live="polite">
+          <span class="status-pill" data-state="loading">
+            <span class="pulse"></span>
+            Checking node…
+          </span>
+        </div>
+      </header>
+
+      <main class="synapse-stage">
+        <section class="upload-panel" aria-label="ZIM upload">
+          <div
+            class="dropzone"
+            id="dropzone"
+            tabindex="0"
+            role="button"
+            aria-describedby="drop-hint"
+          >
+            <p class="drop-lead" id="drop-lead">Drop a .zim here</p>
+            <p class="drop-hint" id="drop-hint">
+              Or choose a file from disk. Uploads stay on this Synapse node —
+              nothing is sent to cloud models.
+            </p>
+            <div class="drop-actions">
+              <label class="file-pick">
+                <input
+                  type="file"
+                  id="file-input"
+                  accept=".zim,application/octet-stream"
+                  hidden
+                />
+                <span>Select ZIM</span>
+              </label>
+            </div>
+            <p class="file-meta" id="file-meta" hidden></p>
+          </div>
+
+          <form class="job-form" id="job-form">
+            <div class="field-row">
+              <label for="solution-name">Solution name</label>
+              <input
+                id="solution-name"
+                name="solution_name"
+                type="text"
+                value="General Knowledge"
+                maxlength="200"
+                required
+              />
+            </div>
+            <div class="field-row">
+              <label for="article-limit">Article limit</label>
+              <input
+                id="article-limit"
+                name="article_limit"
+                type="number"
+                min="1"
+                max="50000"
+                value="50"
+              />
+            </div>
+            <fieldset class="mode-field">
+              <legend>Job mode</legend>
+              <label class="mode-option">
+                <input type="radio" name="mode" value="normalize" checked />
+                <span>
+                  <strong>Normalize</strong>
+                  Extract + chunk locally (no Ollama required)
+                </span>
+              </label>
+              <label class="mode-option">
+                <input type="radio" name="mode" value="etl" />
+                <span>
+                  <strong>Full ETL</strong>
+                  Embed + FAISS index via the existing ingest pipeline
+                </span>
+              </label>
+            </fieldset>
+            <button type="submit" class="send start-job" id="start-job" disabled>
+              <span>Start job</span>
+            </button>
+            <p class="form-note" id="form-note" aria-live="polite"></p>
+          </form>
+        </section>
+
+        <section class="jobs-panel" aria-label="Job status">
+          <div class="jobs-head">
+            <h2>Jobs</h2>
+            <button type="button" class="ghost-btn" id="refresh-jobs">Refresh</button>
+          </div>
+          <div class="jobs-list" id="jobs-list">
+            <p class="jobs-empty" id="jobs-empty">No jobs yet. Upload a ZIM to begin.</p>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="/static/synapse.js" defer></script>
+  </body>
+</html>
