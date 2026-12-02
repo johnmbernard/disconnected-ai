@@ -109,6 +109,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Only ingest the first N ZIM articles (for smoke tests)",
     )
+    ingest.add_argument(
+        "--no-embed",
+        action="store_true",
+        help="Write chunks.json + manifest only (skip Ollama/FAISS)",
+    )
 
     ask_parser = sub.add_parser(
         "ask",
@@ -171,14 +176,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "ingest":
+        embed = not args.no_embed
         if args.zim:
             ingest_zim(
                 args.zim,
                 settings=settings,
                 article_limit=args.article_limit,
+                embed=embed,
             )
         else:
-            ingest_text(args.text, settings=settings)
+            ingest_text(args.text, settings=settings, embed=embed)
         return 0
 
     if args.command == "ask":

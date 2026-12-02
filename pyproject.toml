@@ -22,9 +22,10 @@ dependencies = [
 
 [project.scripts]
 disconnected-ai = "disconnected_ai.cli:main"
+disconnected-ai-etl = "etl.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["disconnected_ai*"]
+include = ["disconnected_ai*", "etl*"]
 
 [tool.setuptools.package-data]
 disconnected_ai = ["static/**/*"]
