@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
@@ -65,29 +66,48 @@ def build_chunks_from_docs(
     return records
 
 
+def extract_zim_documents(
+    zim_path: str | Path,
+    *,
+    article_limit: int | None = None,
+    min_chars: int = 80,
+) -> list[tuple[str, str, str, str]]:
+    """Map/normalize a ZIM into ``(title, path, source, text)`` documents."""
+    zim_path = Path(zim_path)
+    docs: list[tuple[str, str, str, str]] = []
+    for article in iter_articles(
+        zim_path, limit=article_limit, min_chars=min_chars
+    ):
+        docs.append((article.title, article.path, "zim", article.text))
+    return docs
+
+
 def ingest_zim(
     zim_path: str | Path,
     *,
     settings: Settings | None = None,
     article_limit: int | None = None,
     min_chars: int = 80,
+    embed: bool = True,
 ) -> dict:
-    """Extract, chunk, embed, and index a Kiwix ZIM file."""
+    """Extract, chunk, optionally embed, and index a Kiwix ZIM file.
+
+    When ``embed`` is False, writes ``chunks.json`` + ``manifest.json`` only
+    (map/normalize + chunk artifacts; no Ollama / FAISS required).
+    """
     settings = settings or Settings()
     zim_path = Path(zim_path)
 
-    docs: list[tuple[str, str, str, str]] = []
-    for article in iter_articles(
-        zim_path, limit=article_limit, min_chars=min_chars
-    ):
-        docs.append((article.title, article.path, "zim", article.text))
-
+    docs = extract_zim_documents(
+        zim_path, article_limit=article_limit, min_chars=min_chars
+    )
     if not docs:
         raise RuntimeError(f"No articles extracted from {zim_path}")
 
     return _finalize_ingest(
         docs,
         settings=settings,
+        embed=embed,
         manifest_extra={
             "source_type": "zim",
             "source_path": str(zim_path.resolve()),
@@ -102,8 +122,9 @@ def ingest_text(
     paths: list[str | Path],
     *,
     settings: Settings | None = None,
+    embed: bool = True,
 ) -> dict:
-    """Chunk, embed, and index plain-text / markdown documents."""
+    """Chunk, optionally embed, and index plain-text / markdown documents."""
     settings = settings or Settings()
     docs = documents_from_paths(Path(p) for p in paths)
     if not docs:
@@ -112,6 +133,7 @@ def ingest_text(
     return _finalize_ingest(
         docs,
         settings=settings,
+        embed=embed,
         manifest_extra={
             "source_type": "text",
             "source_paths": [str(Path(p).resolve()) for p in paths],
@@ -120,15 +142,59 @@ def ingest_text(
     )
 
 
+def _write_chunks_only(
+    records: list[ChunkRecord],
+    *,
+    settings: Settings,
+    manifest: dict,
+) -> dict:
+    """Persist chunk + manifest artifacts without embeddings (normalize stage)."""
+    settings.knowledge_dir.mkdir(parents=True, exist_ok=True)
+    payload = [asdict(record) for record in records]
+    settings.metadata_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    manifest = {
+        **manifest,
+        "chunk_count": len(records),
+        "embedded": False,
+        "dimensions": None,
+    }
+    settings.manifest_path.write_text(
+        json.dumps(manifest, indent=2),
+        encoding="utf-8",
+    )
+    return {
+        "knowledge_dir": str(settings.knowledge_dir),
+        "chunk_count": len(records),
+        "dimensions": None,
+        "embedded": False,
+        "manifest": manifest,
+    }
+
+
 def _finalize_ingest(
     docs: list[tuple[str, str, str, str]],
     *,
     settings: Settings,
     manifest_extra: dict,
+    embed: bool = True,
 ) -> dict:
     records = build_chunks_from_docs(docs, max_words=settings.chunk_max_words)
     if not records:
         raise RuntimeError("Chunking produced zero records")
+
+    manifest = {
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "chunk_max_words": settings.chunk_max_words,
+        **manifest_extra,
+    }
+
+    if not embed:
+        summary = _write_chunks_only(records, settings=settings, manifest=manifest)
+        print(json.dumps(summary, indent=2))
+        return summary
 
     vectors = embed_texts(
         [record.text for record in records],
@@ -140,17 +206,14 @@ def _finalize_ingest(
     store = KnowledgeStore(settings)
     store.build(records, array)
 
-    manifest = {
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "chunk_max_words": settings.chunk_max_words,
-        **manifest_extra,
-    }
+    manifest["embedded"] = True
     store.save(manifest)
 
     summary = {
         "knowledge_dir": str(settings.knowledge_dir),
         "chunk_count": len(records),
         "dimensions": int(array.shape[1]),
+        "embedded": True,
         "manifest": manifest,
     }
     print(json.dumps(summary, indent=2))

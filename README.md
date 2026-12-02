@@ -41,6 +41,8 @@ Disconnected phase: retrieve top-k chunks → answer with a local Ollama model (
 
 ```
 disconnected_ai/     # Python package (ingest, zim, rag, API, CLI, static UI)
+etl/                 # Synapse ETL jobs (ZIM normalize → package kb/ artifacts)
+package/             # Shared solution-package layout conventions
 web/                 # Hosted Next.js test console (sample + optional node proxy)
 ios/                 # SwiftUI iOS app (XcodeGen)
 documents/           # sample plain-text corpora
@@ -85,6 +87,20 @@ curl -L -o data/zim/wikipedia_en_climate-change_mini.zim \
 ```
 
 ### Build the knowledge base
+
+**Synapse ETL job** (preferred for solution packages — writes `<out>/kb/`):
+
+```bash
+python -m etl zim-normalize \
+  --zim data/zim/wikipedia_en_climate-change_mini.zim \
+  --out /tmp/general-knowledge \
+  --article-limit 50
+# add --embed to also build vectors.faiss via local Ollama
+```
+
+See [`etl/README.md`](etl/README.md) and [`package/LAYOUT.md`](package/LAYOUT.md).
+
+**Node CLI** (ad-hoc local index under `knowledge/`):
 
 ```bash
 python -m disconnected_ai zim-info data/zim/wikipedia_en_climate-change_mini.zim
