@@ -1,7 +1,8 @@
 """Sample knowledge used when a real FAISS index / Ollama node is unavailable.
 
 Lets the browser console and published playground stay interactive for UI
-and API testing without a backpack node.
+and API testing without a backpack node. Corpus mirrors the Kiwix climate
+PoC theme (plain encyclopedia-style chunks), not a live ZIM ingest.
 """
 
 from __future__ import annotations
@@ -20,50 +21,32 @@ from disconnected_ai.store import ChunkRecord, SearchHit
 DEMO_CHUNKS: list[ChunkRecord] = [
     ChunkRecord(
         id=0,
-        title="Project Raven",
+        title="Kiwix offline encyclopedia",
         source="sample",
-        path="sample/raven.txt",
+        path="sample/kiwix.txt",
         chunk_index=0,
         text=(
-            "Project Raven is a fictional emergency communications system. "
-            "Project Raven uses a device called the Raven Node."
+            "Kiwix is offline reader software for ZIM archives. "
+            "A ZIM file packages compressed encyclopedia articles so they can "
+            "be searched without an internet connection — useful in DDIL "
+            "and field environments."
         ),
     ),
     ChunkRecord(
         id=1,
-        title="Raven Node power",
+        title="ZIM climate snapshot",
         source="sample",
-        path="sample/raven.txt",
+        path="sample/kiwix.txt",
         chunk_index=1,
         text=(
-            "The Raven Node operates on battery power for 18 hours. "
-            "The Raven Node is designed for portable field use."
+            "Disconnected AI's Kiwix PoC ingests a climate-themed ZIM into a "
+            "local FAISS index under the kiwix data directory. Sample mode here "
+            "is only a small stand-in encyclopedia excerpt for UI testing before "
+            "that ingest exists."
         ),
     ),
     ChunkRecord(
         id=2,
-        title="Raven activation",
-        source="sample",
-        path="sample/raven.txt",
-        chunk_index=2,
-        text=(
-            "The emergency activation code for Project Raven is BLUE-742. "
-            "The activation code should only be used during emergency procedures."
-        ),
-    ),
-    ChunkRecord(
-        id=3,
-        title="Raven maintenance",
-        source="sample",
-        path="sample/raven.txt",
-        chunk_index=3,
-        text=(
-            "The primary maintenance interval for the Raven Node is every 90 days. "
-            "Maintenance includes inspection of the battery and communications hardware."
-        ),
-    ),
-    ChunkRecord(
-        id=4,
         title="100-year flood",
         source="sample",
         path="sample/climate.txt",
@@ -75,7 +58,7 @@ DEMO_CHUNKS: list[ChunkRecord] = [
         ),
     ),
     ChunkRecord(
-        id=5,
+        id=3,
         title="100% renewable energy",
         source="sample",
         path="sample/climate.txt",
@@ -87,7 +70,7 @@ DEMO_CHUNKS: list[ChunkRecord] = [
         ),
     ),
     ChunkRecord(
-        id=6,
+        id=4,
         title="1808 mystery eruption",
         source="sample",
         path="sample/climate.txt",
@@ -96,6 +79,30 @@ DEMO_CHUNKS: list[ChunkRecord] = [
             "The 1808 mystery eruption refers to a large volcanic eruption inferred "
             "from ice-core sulfate and historical haze reports. Its exact volcano "
             "remains uncertain; candidates have been proposed in the southwest Pacific."
+        ),
+    ),
+    ChunkRecord(
+        id=5,
+        title="Greenhouse effect",
+        source="sample",
+        path="sample/climate.txt",
+        chunk_index=3,
+        text=(
+            "The greenhouse effect is the warming of a planet's surface caused by "
+            "atmospheric gases that trap outgoing infrared radiation. Water vapor, "
+            "carbon dioxide, and methane are major greenhouse gases on Earth."
+        ),
+    ),
+    ChunkRecord(
+        id=6,
+        title="Albedo",
+        source="sample",
+        path="sample/climate.txt",
+        chunk_index=4,
+        text=(
+            "Albedo is the fraction of incoming sunlight reflected by a surface. "
+            "Fresh snow has high albedo; dark ocean water has low albedo. Changes "
+            "in ice cover therefore affect Earth's energy balance."
         ),
     ),
 ]

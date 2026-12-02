@@ -12,14 +12,21 @@ from disconnected_ai.config import Settings
 
 
 _META_PATTERNS = [
+    # "What is the current knowledge base?" / "what's your KB"
     re.compile(
-        r"\b(what(?:'s| is)|describe|show|summarize|list|tell me)\b.*\b"
-        r"(your |the |current )?(knowledge\s*base|kb|corpus|index)\b",
+        r"\b(what(?:'s|s| is)|describe|show|summarize|list|tell me about|tell me)\b.{0,40}\b"
+        r"(?:your |the |this |our )?(?:current |active |loaded |ingested )?"
+        r"(knowledge\s*base|kb|corpus|index)\b",
+        re.IGNORECASE,
+    ),
+    # "current knowledge base" / "knowledge base currently"
+    re.compile(
+        r"\b(?:current |active |loaded |ingested )?(knowledge\s*base|kb|corpus)\b"
+        r".{0,40}\b(status|summary|currently|current|loaded|ingested|contain|using|have|is)\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(knowledge\s*base|kb|corpus|index)\b.*\b"
-        r"(status|summary|currently|current|loaded|ingested|contain|using|have)\b",
+        r"\b(current|active|loaded|ingested)\s+(knowledge\s*base|kb|corpus)\b",
         re.IGNORECASE,
     ),
     re.compile(
@@ -27,7 +34,7 @@ _META_PATTERNS = [
         re.IGNORECASE,
     ),
     re.compile(
-        r"\bwhat (mode|source|sources)\b.*\b(knowledge|running|using|are you)\b",
+        r"\bwhat (mode|source|sources)\b.{0,40}\b(knowledge|running|using|are you)\b",
         re.IGNORECASE,
     ),
     re.compile(
@@ -36,6 +43,10 @@ _META_PATTERNS = [
     ),
     re.compile(
         r"\bknowledge\s*base\s+(status|summary|info|information)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(which|what)\s+(kb|corpus|zim|index)\b",
         re.IGNORECASE,
     ),
 ]
@@ -72,7 +83,14 @@ def is_kb_meta_question(question: str) -> bool:
     text = (question or "").strip()
     if not text:
         return False
-    return any(pattern.search(text) for pattern in _META_PATTERNS)
+    # Normalize curly quotes / extra punctuation noise from UI chips.
+    normalized = (
+        text.replace("\u2019", "'")
+        .replace("\u2018", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+    )
+    return any(pattern.search(normalized) for pattern in _META_PATTERNS)
 
 
 def _unique_preserve(items: list[str]) -> list[str]:
@@ -140,7 +158,7 @@ def sample_snapshot(
     knowledge_dir: str | Path | None = None,
     chunks: list[Any] | None = None,
 ) -> KnowledgeSnapshot:
-    """Describe the built-in Raven + climate demo corpus."""
+    """Describe the built-in Kiwix/climate demo corpus."""
     # Local import keeps demo chunks as the single source of truth.
     from disconnected_ai.demo import DEMO_CHUNKS
 
@@ -161,8 +179,8 @@ def sample_snapshot(
         titles=titles,
         ready=True,
         notes=[
-            "Sample mode uses a small Project Raven + climate demo corpus "
-            "(~7 chunks), not an ingested Kiwix ZIM.",
+            "Sample mode uses a small Kiwix/climate-themed demo corpus "
+            f"({len(records)} chunks), not an ingested Kiwix ZIM.",
             "Product default for live nodes is knowledge/kiwix after ZIM ingest "
             "with local Ollama + FAISS.",
         ],

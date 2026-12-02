@@ -28,10 +28,10 @@ type Message = {
 };
 
 const PROMPTS = [
-  "What is your knowledge base currently?",
-  "What is Project Raven?",
-  "How long does the Raven Node battery last?",
+  "What is the current knowledge base?",
+  "What is Kiwix?",
   "What is a 100-year flood?",
+  "What is the greenhouse effect?",
 ];
 
 export function Console() {
@@ -189,8 +189,8 @@ export function Console() {
               <div className="empty">
                 <p className="empty-lead">Ready when you are.</p>
                 <p className="empty-copy">
-                  Questions are answered from sample knowledge here, or from a live
-                  backpack node when configured.
+                  Questions are answered from a Kiwix/climate sample corpus here, or
+                  from a live backpack node when configured.
                 </p>
                 <div className="prompts">
                   {PROMPTS.map((prompt) => (

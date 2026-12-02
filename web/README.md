@@ -2,7 +2,7 @@
 
 Browser playground for interacting with Disconnected AI while features land.
 
-- **Sample mode (default):** keyword retrieval over a small Raven + climate corpus so the UI works without Ollama/FAISS.
+- **Sample mode (default):** keyword retrieval over a small Kiwix/climate corpus so the UI works without Ollama/FAISS.
 - **Live proxy:** set `DISCONNECTED_AI_API_URL` to a running `python -m disconnected_ai app` node to forward `/api/health` and `/api/chat`.
 
 ## Run locally

@@ -18,68 +18,75 @@ type Chunk = {
 const DEMO_CHUNKS: Chunk[] = [
   {
     id: 0,
-    title: "Project Raven",
-    path: "sample/raven.txt",
+    title: "Kiwix offline encyclopedia",
+    path: "sample/kiwix.txt",
     chunk_index: 0,
-    text: "Project Raven is a fictional emergency communications system. Project Raven uses a device called the Raven Node.",
+    text: "Kiwix is offline reader software for ZIM archives. A ZIM file packages compressed encyclopedia articles so they can be searched without an internet connection — useful in DDIL and field environments.",
   },
   {
     id: 1,
-    title: "Raven Node power",
-    path: "sample/raven.txt",
+    title: "ZIM climate snapshot",
+    path: "sample/kiwix.txt",
     chunk_index: 1,
-    text: "The Raven Node operates on battery power for 18 hours. The Raven Node is designed for portable field use.",
+    text: "Disconnected AI's Kiwix PoC ingests a climate-themed ZIM into a local FAISS index under the kiwix data directory. Sample mode here is only a small stand-in encyclopedia excerpt for UI testing before that ingest exists.",
   },
   {
     id: 2,
-    title: "Raven activation",
-    path: "sample/raven.txt",
-    chunk_index: 2,
-    text: "The emergency activation code for Project Raven is BLUE-742. The activation code should only be used during emergency procedures.",
-  },
-  {
-    id: 3,
-    title: "Raven maintenance",
-    path: "sample/raven.txt",
-    chunk_index: 3,
-    text: "The primary maintenance interval for the Raven Node is every 90 days. Maintenance includes inspection of the battery and communications hardware.",
-  },
-  {
-    id: 4,
     title: "100-year flood",
     path: "sample/climate.txt",
     chunk_index: 0,
     text: "A 100-year flood is a flood event that has a 1% chance of being equaled or exceeded in any given year. The term describes probability, not a schedule — such floods can occur more than once in a century.",
   },
   {
-    id: 5,
+    id: 3,
     title: "100% renewable energy",
     path: "sample/climate.txt",
     chunk_index: 1,
     text: "100% renewable energy means electricity and other energy services are supplied entirely from renewable sources such as wind, solar, hydro, and geothermal, without fossil fuels for that energy mix.",
   },
   {
-    id: 6,
+    id: 4,
     title: "1808 mystery eruption",
     path: "sample/climate.txt",
     chunk_index: 2,
     text: "The 1808 mystery eruption refers to a large volcanic eruption inferred from ice-core sulfate and historical haze reports. Its exact volcano remains uncertain; candidates have been proposed in the southwest Pacific.",
   },
+  {
+    id: 5,
+    title: "Greenhouse effect",
+    path: "sample/climate.txt",
+    chunk_index: 3,
+    text: "The greenhouse effect is the warming of a planet's surface caused by atmospheric gases that trap outgoing infrared radiation. Water vapor, carbon dioxide, and methane are major greenhouse gases on Earth.",
+  },
+  {
+    id: 6,
+    title: "Albedo",
+    path: "sample/climate.txt",
+    chunk_index: 4,
+    text: "Albedo is the fraction of incoming sunlight reflected by a surface. Fresh snow has high albedo; dark ocean water has low albedo. Changes in ice cover therefore affect Earth's energy balance.",
+  },
 ];
 
 const META_PATTERNS = [
-  /\b(what(?:'s| is)|describe|show|summarize|list|tell me)\b.*\b(your |the |current )?(knowledge\s*base|kb|corpus|index)\b/i,
-  /\b(knowledge\s*base|kb|corpus|index)\b.*\b(status|summary|currently|current|loaded|ingested|contain|using|have)\b/i,
+  /\b(what(?:'s|s| is)|describe|show|summarize|list|tell me about|tell me)\b.{0,40}\b(?:your |the |this |our )?(?:current |active |loaded |ingested )?(knowledge\s*base|kb|corpus|index)\b/i,
+  /\b(?:current |active |loaded |ingested )?(knowledge\s*base|kb|corpus)\b.{0,40}\b(status|summary|currently|current|loaded|ingested|contain|using|have|is)\b/i,
+  /\b(current|active|loaded|ingested)\s+(knowledge\s*base|kb|corpus)\b/i,
   /\bhow many (chunks|documents|articles|sources)\b/i,
-  /\bwhat (mode|source|sources)\b.*\b(knowledge|running|using|are you)\b/i,
+  /\bwhat (mode|source|sources)\b.{0,40}\b(knowledge|running|using|are you)\b/i,
   /\b(are you|you(?:'re| are)) (in )?(sample|live|demo) mode\b/i,
   /\bknowledge\s*base\s+(status|summary|info|information)\b/i,
+  /\b(which|what)\s+(kb|corpus|zim|index)\b/i,
 ];
 
 export function isKbMetaQuestion(question: string): boolean {
   const text = (question || "").trim();
   if (!text) return false;
-  return META_PATTERNS.some((pattern) => pattern.test(text));
+  const normalized = text
+    .replace(/\u2019/g, "'")
+    .replace(/\u2018/g, "'")
+    .replace(/\u201c/g, '"')
+    .replace(/\u201d/g, '"');
+  return META_PATTERNS.some((pattern) => pattern.test(normalized));
 }
 
 function uniquePreserve(items: string[]): string[] {
@@ -107,7 +114,7 @@ export function formatSampleKbSummary(): string {
     ...paths.map((path) => `  - ${path}`),
     `Titles: ${titles.join(", ")}`,
     "",
-    "Sample mode uses a small Project Raven + climate demo corpus (~7 chunks), not an ingested Kiwix ZIM.",
+    `Sample mode uses a small Kiwix/climate-themed demo corpus (${DEMO_CHUNKS.length} chunks), not an ingested Kiwix ZIM.`,
     "",
     "Product default for live nodes is knowledge/kiwix after ZIM ingest with local Ollama + FAISS.",
   ];
@@ -205,7 +212,8 @@ export function sampleHealth() {
       dir: "sample",
       chunk_count: DEMO_CHUNKS.length,
       source_type: "sample",
-      source_path: "sample/raven.txt + sample/climate.txt",
+      source_path: "sample/kiwix.txt + sample/climate.txt",
+      titles: DEMO_CHUNKS.map((chunk) => chunk.title),
       embed_model: "sample-keyword",
       chat_model: "sample-extractive",
     },
