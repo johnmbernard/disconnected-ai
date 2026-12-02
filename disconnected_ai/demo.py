@@ -9,6 +9,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from disconnected_ai.kb_status import (
+    format_kb_summary,
+    is_kb_meta_question,
+    sample_snapshot,
+)
 from disconnected_ai.store import ChunkRecord, SearchHit
 
 
@@ -134,6 +139,10 @@ def retrieve_demo(question: str, *, top_k: int = 3) -> list[SearchHit]:
 
 
 def answer_demo(question: str, *, top_k: int = 3) -> DemoAnswer:
+    if is_kb_meta_question(question):
+        summary = format_kb_summary(sample_snapshot(chunks=DEMO_CHUNKS))
+        return DemoAnswer(question=question, answer=summary, hits=[])
+
     hits = retrieve_demo(question, top_k=top_k)
     if not hits or hits[0].score < 0.15:
         answer = (

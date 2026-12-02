@@ -67,6 +67,53 @@ const DEMO_CHUNKS: Chunk[] = [
   },
 ];
 
+const META_PATTERNS = [
+  /\b(what(?:'s| is)|describe|show|summarize|list|tell me)\b.*\b(your |the |current )?(knowledge\s*base|kb|corpus|index)\b/i,
+  /\b(knowledge\s*base|kb|corpus|index)\b.*\b(status|summary|currently|current|loaded|ingested|contain|using|have)\b/i,
+  /\bhow many (chunks|documents|articles|sources)\b/i,
+  /\bwhat (mode|source|sources)\b.*\b(knowledge|running|using|are you)\b/i,
+  /\b(are you|you(?:'re| are)) (in )?(sample|live|demo) mode\b/i,
+  /\bknowledge\s*base\s+(status|summary|info|information)\b/i,
+];
+
+export function isKbMetaQuestion(question: string): boolean {
+  const text = (question || "").trim();
+  if (!text) return false;
+  return META_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+function uniquePreserve(items: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const key = item.trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out;
+}
+
+export function formatSampleKbSummary(): string {
+  const paths = uniquePreserve(DEMO_CHUNKS.map((chunk) => chunk.path));
+  const titles = uniquePreserve(DEMO_CHUNKS.map((chunk) => chunk.title));
+  const lines = [
+    "I'm currently in sample mode — not answering from an ingested Kiwix/FAISS knowledge base.",
+    "",
+    "Knowledge directory: sample",
+    `Chunk count: ${DEMO_CHUNKS.length}`,
+    "Source type: sample",
+    "Source paths:",
+    ...paths.map((path) => `  - ${path}`),
+    `Titles: ${titles.join(", ")}`,
+    "",
+    "Sample mode uses a small Project Raven + climate demo corpus (~7 chunks), not an ingested Kiwix ZIM.",
+    "",
+    "Product default for live nodes is knowledge/kiwix after ZIM ingest with local Ollama + FAISS.",
+  ];
+  return lines.join("\n");
+}
+
 function tokens(text: string): Set<string> {
   return new Set(
     (text.toLowerCase().match(/[a-z0-9]+/g) || []).filter((t) => t.length > 2),
@@ -111,6 +158,15 @@ export function retrieveDemo(question: string, topK = 3): DemoSource[] {
 }
 
 export function answerDemo(question: string, topK = 3) {
+  if (isKbMetaQuestion(question)) {
+    return {
+      question,
+      answer: formatSampleKbSummary(),
+      mode: "sample" as const,
+      sources: [] as DemoSource[],
+    };
+  }
+
   const sources = retrieveDemo(question, topK);
   if (!sources.length || sources[0].score < 0.15) {
     return {

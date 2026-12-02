@@ -28,6 +28,7 @@ type Message = {
 };
 
 const PROMPTS = [
+  "What is your knowledge base currently?",
   "What is Project Raven?",
   "How long does the Raven Node battery last?",
   "What is a 100-year flood?",

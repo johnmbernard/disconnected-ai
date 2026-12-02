@@ -9,6 +9,11 @@ import ollama
 
 from disconnected_ai.config import Settings
 from disconnected_ai.embeddings import embed_query
+from disconnected_ai.kb_status import (
+    format_kb_summary,
+    is_kb_meta_question,
+    live_snapshot,
+)
 from disconnected_ai.store import KnowledgeStore, SearchHit
 
 
@@ -96,6 +101,11 @@ def answer_question(
 ) -> Answer:
     """Quiet RAG call used by the app API and other non-CLI callers."""
     settings = settings or Settings()
+
+    if is_kb_meta_question(question):
+        summary = format_kb_summary(live_snapshot(settings))
+        return Answer(question=question, answer=summary, hits=[])
+
     store = KnowledgeStore(settings)
     store.load()
 
