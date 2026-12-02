@@ -1,44 +1,78 @@
-# Disconnected AI — iOS app
+# Disconnected AI — iOS app shell
 
-Native SwiftUI client for the backpack/portable **Disconnected AI** node.
+SwiftUI client aimed at **App Store / TestFlight**. While online, the phone lists Synapse solution packages, downloads one, and **replaces** any prior install. Offline chat uses only the local package (KB + on-device model). **No cloud models at query time.** No GCP provisioning in this shell — the catalog is a mock registry backed by a bundled fixture.
 
 ```
-iPhone / iPad  ──LAN/Wi‑Fi──▶  portable node (Ollama + FAISS + FastAPI)
+Online:  Library → mock registry → download stub → verify → activate (replace)
+Offline: Chat → local KB stub + packaged model placeholder
 ```
-
-The heavy RAG stack stays on the node. The phone is the field UI.
 
 ## Requirements
 
-- macOS with Xcode 15+
+- macOS with **Xcode 15+**
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
-- A running Disconnected AI node API (this repo’s Python package)
+- Apple Developer team (for device / TestFlight) — Beastnard’s account
 
-## Generate & run
+## Open in Xcode
 
 ```bash
-# On the portable node (Linux/macOS)
-python -m disconnected_ai app --host 0.0.0.0 --port 7860 --knowledge-dir knowledge/kiwix --no-browser
-
-# On your Mac
 cd ios
 xcodegen generate
 open DisconnectedAI.xcodeproj
 ```
 
-In the simulator, default node URL `http://127.0.0.1:7860` works if the API is on the same Mac.
+Then:
 
-On a physical device, open **Settings** in the app and set the node to the backpack machine’s LAN IP, e.g. `http://192.168.1.20:7860`.
+1. Select the **DisconnectedAI** scheme.
+2. Pick an iPhone simulator, or a physical device with your Development Team set under Signing & Capabilities (`DEVELOPMENT_TEAM` in the project, or Xcode UI).
+3. Run (⌘R).
 
-## What the app does
+### TestFlight / App Store path
 
-- Checks `/api/health` for Ollama + knowledge-base readiness
-- Sends questions to `/api/chat`
-- Shows retrieved source titles/scores under each answer
-- Stores node URL and top-k in `UserDefaults`
+1. Set a real Development Team and unique bundle id if needed (`com.disconnectedai.app`).
+2. Add a 1024×1024 App Icon in `DisconnectedAI/Assets.xcassets/AppIcon.appiconset`.
+3. **Product → Archive**, then distribute to TestFlight or App Store Connect.
+4. `ITSAppUsesNonExemptEncryption` is already `false` for standard HTTPS-only export compliance.
 
-## Notes
+## What this shell includes
 
-- ATS allows local networking only (`NSAllowsLocalNetworking`)
-- Local Network permission string is included for iOS 14+
-- App icon slot is present; drop a 1024×1024 asset into `Assets.xcassets/AppIcon.appiconset` before TestFlight
+| Area | Behavior |
+|------|----------|
+| **Library** | Online solution list from `MockSolutionRegistry` (General Knowledge + preview row for replace/upgrade). |
+| **Download UX** | Progress sheet: download → verify checksums → activate → delete prior. |
+| **Replace install** | `device_singleton` confirm dialog; prior active solution removed after successful activate. |
+| **Offline chat** | Stub engine reads local `kb/chunks.json`; never calls a cloud LLM. Model `placeholder` is called out in replies. |
+| **Fixture** | `Resources/Fixtures/general-knowledge-0.1.0` (same tree as `package/examples/…`). |
+
+On-device layout (Application Support):
+
+```
+DisconnectedAI/
+  active.json
+  solutions/<slug>-<version>/
+  staging/<download-id>/
+```
+
+## Out of scope (by design)
+
+- GCP Cloud Store / signed download URLs (after paced auth walkthrough)
+- Real on-device neural runtime (Core ML / MLX / etc.)
+- Backpack LAN Ollama node as the primary field path
+
+## Project layout
+
+```
+ios/
+  project.yml                 # XcodeGen
+  DisconnectedAI/
+    DisconnectedAIApp.swift
+    Info.plist
+    PrivacyInfo.xcprivacy
+    Models/
+    Services/                 # registry, installer, offline chat, store
+    Views/                    # Library, Download, Chat, About
+    Theme/
+    Resources/Fonts/
+    Resources/Fixtures/
+    Assets.xcassets/
+```

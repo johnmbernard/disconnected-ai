@@ -13,6 +13,7 @@ settings:
     PRODUCT_BUNDLE_IDENTIFIER: com.disconnectedai.app
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    SUPPORTS_MACCATALYST: false
 targets:
   DisconnectedAI:
     type: application
@@ -21,16 +22,22 @@ targets:
       - path: DisconnectedAI
         excludes:
           - Info.plist
+          - PrivacyInfo.xcprivacy
           - Resources/**
           - Assets.xcassets/**
     resources:
       - path: DisconnectedAI/Resources/Fonts
+      - path: DisconnectedAI/Resources/Fixtures
+        type: folder
       - path: DisconnectedAI/Assets.xcassets
+      - path: DisconnectedAI/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_NAME: Disconnected AI
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
 schemes:
   DisconnectedAI:
     build:

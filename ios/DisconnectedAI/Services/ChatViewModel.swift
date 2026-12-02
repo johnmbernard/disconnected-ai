@@ -5,48 +5,33 @@ import Foundation
 final class ChatViewModel: ObservableObject {
     @Published var messages: [ChatMessage] = []
     @Published var draft: String = ""
-    @Published var health: HealthResponse?
-    @Published var statusMessage: String = "Checking node…"
+    @Published var statusMessage: String = "No solution installed"
     @Published var isBusy = false
     @Published var lastError: String?
 
-    private let client = NodeClient()
-    private weak var settings: AppSettings?
+    private let engine = OfflineChatEngine()
+    private weak var store: SolutionStore?
 
-    func bind(settings: AppSettings) {
-        self.settings = settings
+    func bind(store: SolutionStore) {
+        self.store = store
+        refreshStatus()
     }
 
-    var isNodeReady: Bool {
-        health?.ok == true
-    }
-
-    func refreshHealth() async {
-        guard let settings, let baseURL = settings.normalizedBaseURL else {
-            statusMessage = "Set a valid node URL in Settings"
-            health = nil
+    func refreshStatus() {
+        guard let store else {
+            statusMessage = "No solution installed"
             return
         }
-
-        do {
-            let response = try await client.health(baseURL: baseURL)
-            health = response
-            if response.ok {
-                let chunks = response.knowledge.chunkCount.map { " · \($0) chunks" } ?? ""
-                statusMessage = "Node online\(chunks)"
-            } else if !response.knowledge.ready {
-                statusMessage = "Knowledge missing — run ingest on the node"
-            } else if !response.ollama.ok {
-                statusMessage = "Ollama unreachable on the node"
-            } else {
-                statusMessage = "Node partially ready"
-            }
-            lastError = nil
-        } catch {
-            health = nil
-            statusMessage = "Node unreachable"
-            lastError = error.localizedDescription
+        if let manifest = store.activeManifest {
+            let model = manifest.model.status == .placeholder ? "model placeholder" : "on-device model"
+            statusMessage = "Offline · \(manifest.name) \(manifest.version) · \(model)"
+        } else {
+            statusMessage = "Install a solution to chat offline"
         }
+    }
+
+    var canChat: Bool {
+        store?.hasActiveSolution == true
     }
 
     func sendDraft() async {
@@ -57,8 +42,9 @@ final class ChatViewModel: ObservableObject {
     }
 
     func ask(_ question: String) async {
-        guard let settings, let baseURL = settings.normalizedBaseURL else {
-            lastError = "Set a valid node URL in Settings"
+        guard let store, let root = store.activeSolutionURL, let manifest = store.activeManifest else {
+            lastError = "Install a solution first (Library tab)."
+            statusMessage = "Install a solution to chat offline"
             return
         }
         guard !isBusy else { return }
@@ -71,20 +57,20 @@ final class ChatViewModel: ObservableObject {
             ChatMessage(
                 id: pendingID,
                 role: .assistant,
-                text: "Retrieving local knowledge…",
+                text: "Searching local knowledge…",
                 isPending: true
             )
         )
 
         do {
-            let response = try await client.chat(
-                baseURL: baseURL,
+            let reply = try await engine.ask(
                 question: question,
-                topK: settings.topK
+                solutionRoot: root,
+                manifest: manifest
             )
             if let index = messages.firstIndex(where: { $0.id == pendingID }) {
-                messages[index].text = response.answer
-                messages[index].sources = response.sources
+                messages[index].text = reply.answer
+                messages[index].sources = reply.sources
                 messages[index].isPending = false
             }
         } catch {
@@ -96,5 +82,10 @@ final class ChatViewModel: ObservableObject {
         }
 
         isBusy = false
+        refreshStatus()
+    }
+
+    func clearTranscript() {
+        messages = []
     }
 }

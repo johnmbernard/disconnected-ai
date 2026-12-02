@@ -2,64 +2,106 @@ import SwiftUI
 
 struct ChatView: View {
     @EnvironmentObject private var chatModel: ChatViewModel
+    @EnvironmentObject private var solutionStore: SolutionStore
 
     private let samplePrompts = [
-        "What is a 100-year flood?",
-        "Explain 100% renewable energy.",
-        "What caused the 1808 mystery eruption?"
+        "What is in this knowledge base?",
+        "Summarize the installed solution.",
+        "Is inference running in the cloud?"
     ]
 
     var body: some View {
-        VStack(spacing: 0) {
-            StatusBanner(
-                text: chatModel.statusMessage,
-                state: bannerState
-            )
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        if chatModel.messages.isEmpty {
-                            EmptyStateView(prompts: samplePrompts) { prompt in
-                                Task { await chatModel.ask(prompt) }
-                            }
-                            .padding(.top, 28)
-                        }
-
-                        ForEach(chatModel.messages) { message in
-                            MessageBubble(message: message)
-                                .id(message.id)
-                        }
-                    }
+        NavigationStack {
+            ZStack {
+                AtmosphereBackground()
+                VStack(spacing: 0) {
+                    StatusBanner(
+                        text: chatModel.statusMessage,
+                        state: bannerState
+                    )
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                }
-                .onChange(of: chatModel.messages) { _, messages in
-                    guard let last = messages.last else { return }
-                    withAnimation(.easeOut(duration: 0.25)) {
-                        proxy.scrollTo(last.id, anchor: .bottom)
+                    .padding(.top, 8)
+
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 14) {
+                                if !chatModel.canChat {
+                                    InstallHintView()
+                                        .padding(.top, 28)
+                                } else if chatModel.messages.isEmpty {
+                                    EmptyStateView(prompts: samplePrompts) { prompt in
+                                        Task { await chatModel.ask(prompt) }
+                                    }
+                                    .padding(.top, 28)
+                                }
+
+                                ForEach(chatModel.messages) { message in
+                                    MessageBubble(message: message)
+                                        .id(message.id)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                        }
+                        .onChange(of: chatModel.messages) { _, messages in
+                            guard let last = messages.last else { return }
+                            withAnimation(.easeOut(duration: 0.25)) {
+                                proxy.scrollTo(last.id, anchor: .bottom)
+                            }
+                        }
                     }
+
+                    ComposerBar(
+                        text: $chatModel.draft,
+                        isBusy: chatModel.isBusy || !chatModel.canChat,
+                        onSend: {
+                            Task { await chatModel.sendDraft() }
+                        }
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
                 }
             }
-
-            ComposerBar(
-                text: $chatModel.draft,
-                isBusy: chatModel.isBusy,
-                onSend: {
-                    Task { await chatModel.sendDraft() }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("Offline chat")
+                        .font(DAITheme.brandFontCompact)
+                        .foregroundStyle(DAITheme.ink)
                 }
-            )
-            .padding(.horizontal, 12)
-            .padding(.bottom, 10)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        chatModel.clearTranscript()
+                    } label: {
+                        Image(systemName: "trash")
+                            .foregroundStyle(DAITheme.muted)
+                    }
+                    .accessibilityLabel("Clear chat")
+                    .disabled(chatModel.messages.isEmpty)
+                }
+            }
         }
     }
 
     private var bannerState: StatusBanner.State {
-        if chatModel.isNodeReady { return .ok }
-        if chatModel.health != nil { return .warn }
-        return .error
+        if chatModel.canChat { return .ok }
+        if solutionStore.installProgress.phase == .failed { return .error }
+        return .warn
+    }
+}
+
+struct InstallHintView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("No solution on device.")
+                .font(DAITheme.brandFontCompact)
+                .foregroundStyle(DAITheme.ink)
+            Text("Open Library, pick a Synapse package, and install it. Chat uses only the local KB + on-device model — never a cloud LLM.")
+                .font(DAITheme.bodyFont)
+                .foregroundStyle(DAITheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -69,10 +111,10 @@ struct EmptyStateView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Ready when you are.")
+            Text("Ready offline.")
                 .font(DAITheme.brandFontCompact)
                 .foregroundStyle(DAITheme.ink)
-            Text("Questions are answered only from the knowledge base on your backpack node.")
+            Text("Answers come from the installed package on this phone. Cloud models are not used at query time.")
                 .font(DAITheme.bodyFont)
                 .foregroundStyle(DAITheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -129,7 +171,7 @@ struct MessageBubble: View {
                 if !message.sources.isEmpty {
                     Divider().overlay(DAITheme.line)
                     ForEach(Array(message.sources.prefix(3).enumerated()), id: \.element.id) { index, source in
-                        Text("[\(index + 1)] \(source.title ?? source.path ?? "Source") · \(String(format: "%.3f", source.score))")
+                        Text("[\(index + 1)] \(source.title)")
                             .font(DAITheme.captionFont)
                             .foregroundStyle(DAITheme.signal)
                     }
@@ -209,7 +251,6 @@ struct StatusBanner: View {
             Circle()
                 .fill(color)
                 .frame(width: 8, height: 8)
-                .shadow(color: color.opacity(0.7), radius: 6)
             Text(text)
                 .font(DAITheme.captionFont)
                 .foregroundStyle(color)

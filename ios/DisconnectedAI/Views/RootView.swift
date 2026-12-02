@@ -1,36 +1,27 @@
 import SwiftUI
 
 struct RootView: View {
-    @EnvironmentObject private var chatModel: ChatViewModel
-    @State private var showSettings = false
+    @EnvironmentObject private var solutionStore: SolutionStore
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                AtmosphereBackground()
-                ChatView()
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("Disconnected AI")
-                        .font(DAITheme.brandFontCompact)
-                        .foregroundStyle(DAITheme.ink)
+        TabView {
+            LibraryView()
+                .tabItem {
+                    Label("Library", systemImage: "square.stack.3d.up")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                            .foregroundStyle(DAITheme.signal)
-                    }
-                    .accessibilityLabel("Settings")
+
+            ChatView()
+                .tabItem {
+                    Label("Chat", systemImage: "bubble.left.and.bubble.right")
                 }
-            }
-            .sheet(isPresented: $showSettings) {
-                SettingsView()
-            }
+
+            SettingsView()
+                .tabItem {
+                    Label("About", systemImage: "gearshape")
+                }
         }
+        .tint(DAITheme.signal)
+        .background(AtmosphereBackground().ignoresSafeArea())
     }
 }
 
