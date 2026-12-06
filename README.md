@@ -13,19 +13,21 @@ Offline AI for **DDIL** environments (Denied, Disrupted, Intermittent, Limited c
 Connected phase: ingest → chunk → embed → FAISS index.  
 Disconnected phase: retrieve top-k chunks → answer with a local Ollama model (RAG).
 
-## Architecture (Kiwix PoC)
+## Architecture (v1 direction)
 
 ```
-┌─────────────────────────┐         LAN / Wi‑Fi          ┌──────────────────────────┐
-│  iOS app (SwiftUI)      │ ───────────────────────────▶ │  Backpack node           │
-│  field chat UI          │   /api/health  /api/chat     │  Ollama + FAISS + FastAPI│
-└─────────────────────────┘                              └──────────────────────────┘
+Synapse (online)  →  package (.dasol)  →  GCP Cloud Store (later)
+                                              │
+iPhone (online)   ←── download / replace ─────┘
+iPhone (offline)  →  local KB + on-device model  (no cloud LLM at query time)
 ```
 
-- **Frontend:** native iOS app under [`ios/`](ios/README.md) + browser test console
-- **Node API:** `python -m disconnected_ai app` (serves the on-box browser UI)
+Desktop / backpack node remains for local RAG testing (Ollama + FAISS + FastAPI).
+
+- **iOS shell:** [`ios/`](ios/README.md) — catalog, download/replace install, offline chat stub (App Store / TestFlight path)
+- **Node API:** `python -m disconnected_ai app` (on-box browser UI + LAN API)
 - **Hosted console:** [`web/`](web/) Next.js playground (sample knowledge, optional live-node proxy)
-- **CLI:** still available for ingest / ask / status on the node itself
+- **CLI:** ingest / ask / status on the node itself
 
 ## What works today
 
@@ -35,7 +37,7 @@ Disconnected phase: retrieve top-k chunks → answer with a local Ollama model (
 - Exact cosine search via **FAISS** `IndexFlatIP`
 - Query with a local chat model (`qwen3:4b` by default)
 - CLI: `zim-info`, `ingest`, `ask`, `status`, `app`
-- **iOS SwiftUI client** talking to the local node API
+- **iOS app shell** with mock registry, download/replace scaffolding, offline chat stub
 
 ### Layout
 

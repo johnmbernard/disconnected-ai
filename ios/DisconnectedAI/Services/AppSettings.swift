@@ -3,32 +3,33 @@ import Foundation
 
 @MainActor
 final class AppSettings: ObservableObject {
-    @Published var nodeBaseURL: String {
-        didSet { UserDefaults.standard.set(nodeBaseURL, forKey: Keys.nodeBaseURL) }
+    /// When true, catalog uses the bundled mock registry (no GCP).
+    @Published var useMockRegistry: Bool {
+        didSet { UserDefaults.standard.set(useMockRegistry, forKey: Keys.useMockRegistry) }
     }
 
-    @Published var topK: Int {
-        didSet { UserDefaults.standard.set(topK, forKey: Keys.topK) }
+    /// Reserved for a future registry base URL after GCP auth.
+    @Published var registryBaseURL: String {
+        didSet { UserDefaults.standard.set(registryBaseURL, forKey: Keys.registryBaseURL) }
     }
 
     private enum Keys {
-        static let nodeBaseURL = "dai.nodeBaseURL"
-        static let topK = "dai.topK"
+        static let useMockRegistry = "dai.useMockRegistry"
+        static let registryBaseURL = "dai.registryBaseURL"
     }
 
     init() {
-        self.nodeBaseURL = UserDefaults.standard.string(forKey: Keys.nodeBaseURL)
-            ?? "http://127.0.0.1:7860"
-        let storedTopK = UserDefaults.standard.object(forKey: Keys.topK) as? Int
-        self.topK = storedTopK ?? 5
+        if UserDefaults.standard.object(forKey: Keys.useMockRegistry) == nil {
+            self.useMockRegistry = true
+        } else {
+            self.useMockRegistry = UserDefaults.standard.bool(forKey: Keys.useMockRegistry)
+        }
+        self.registryBaseURL = UserDefaults.standard.string(forKey: Keys.registryBaseURL) ?? ""
     }
 
-    var normalizedBaseURL: URL? {
-        let trimmed = nodeBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if trimmed.hasSuffix("/") {
-            return URL(string: String(trimmed.dropLast()))
-        }
-        return URL(string: trimmed)
+    var appVersionLabel: String {
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        return "\(short) (\(build))"
     }
 }
