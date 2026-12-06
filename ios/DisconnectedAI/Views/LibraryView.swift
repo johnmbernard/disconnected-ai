@@ -112,7 +112,7 @@ struct LibraryView: View {
             if libraryModel.isLoading && libraryModel.listings.isEmpty {
                 ProgressView("Loading catalog…")
                     .tint(DAITheme.signal)
-                    .foreground(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
             } else if let error = libraryModel.errorMessage, libraryModel.listings.isEmpty {
                 Text(error)

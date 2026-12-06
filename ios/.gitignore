@@ -1,0 +1,22 @@
+# XcodeGen output
+*.xcodeproj/
+*.xcworkspace/
+
+# Local / CI build products
+build/
+DerivedData/
+*.ipa
+*.dSYM.zip
+*.mobileprovision
+*.p12
+*.cer
+*.certSigningRequest
+
+# Fastlane / Bundler
+vendor/bundle/
+.bundle/
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output/
+fastlane/README.md

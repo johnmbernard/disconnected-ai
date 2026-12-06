@@ -1,0 +1,125 @@
+# frozen_string_literal: true
+
+default_platform(:ios)
+
+def write_b64_secret!(env_key, filename)
+  require "base64"
+  require "fileutils"
+  dir = File.expand_path("./build")
+  FileUtils.mkdir_p(dir)
+  path = File.join(dir, filename)
+  File.binwrite(path, Base64.decode64(ENV.fetch(env_key)))
+  path
+end
+
+platform :ios do
+  desc "Match-free App Store archive + TestFlight upload (ASC API key)"
+  lane :testflight_upload do
+    setup_ci if ENV["CI"]
+
+    api_key = app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_content: ENV.fetch("ASC_KEY_P8"),
+      duration: 1200,
+      in_house: false
+    )
+
+    team_id = ENV.fetch("APPLE_TEAM_ID")
+    bundle_id = ENV["APP_BUNDLE_ID"].to_s.strip
+    bundle_id = "com.disconnectedai.app" if bundle_id.empty?
+    project = "DisconnectedAI.xcodeproj"
+
+    run_number = ENV.fetch("GITHUB_RUN_NUMBER", "1").to_i
+    build_number = run_number
+    begin
+      latest = latest_testflight_build_number(
+        api_key: api_key,
+        app_identifier: bundle_id,
+        initial_build_number: 0
+      )
+      build_number = [run_number, latest.to_i + 1].max
+      UI.message("Using build number #{build_number} (run=#{run_number}, latest TF=#{latest})")
+    rescue StandardError => e
+      UI.important("Could not read latest TestFlight build (#{e.message}); using #{build_number}")
+    end
+
+    keychain_name = ENV["MATCH_KEYCHAIN_NAME"] || "login.keychain"
+    keychain_password = ENV["MATCH_KEYCHAIN_PASSWORD"] || ""
+
+    # Optional stable signing: import an existing .p12 instead of minting a new cert each run.
+    if ENV["DIST_CERT_P12"].to_s.strip != ""
+      UI.message("Importing distribution certificate from DIST_CERT_P12 secret")
+      import_certificate(
+        certificate_path: write_b64_secret!("DIST_CERT_P12", "dist_cert.p12"),
+        certificate_password: ENV.fetch("DIST_CERT_PASSWORD", ""),
+        keychain_name: keychain_name,
+        keychain_password: keychain_password
+      )
+    else
+      UI.message("Creating/downloading Apple Distribution cert via ASC API (match-free)")
+      get_certificates(
+        api_key: api_key,
+        development: false,
+        team_id: team_id
+      )
+    end
+
+    if ENV["PROVISIONING_PROFILE_BASE64"].to_s.strip != ""
+      UI.message("Installing provisioning profile from PROVISIONING_PROFILE_BASE64 secret")
+      profile_path = write_b64_secret!("PROVISIONING_PROFILE_BASE64", "DisconnectedAI_AppStore.mobileprovision")
+      install_provisioning_profile(path: profile_path)
+      profile_name = FastlaneCore::ProvisioningProfile.parse(profile_path).fetch("Name")
+    else
+      get_provisioning_profile(
+        api_key: api_key,
+        app_identifier: bundle_id,
+        team_id: team_id,
+        force: true,
+        output_path: "./build",
+        filename: "DisconnectedAI_AppStore.mobileprovision"
+      )
+      profile_name = ENV["SIGH_NAME"]
+      UI.user_error!("sigh did not set SIGH_NAME") if profile_name.to_s.empty?
+    end
+
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: project,
+      team_id: team_id,
+      code_sign_identity: "Apple Distribution",
+      profile_name: profile_name,
+      bundle_identifier: bundle_id,
+      targets: ["DisconnectedAI"]
+    )
+
+    build_app(
+      project: project,
+      scheme: "DisconnectedAI",
+      configuration: "Release",
+      clean: true,
+      export_method: "app-store",
+      output_directory: "build",
+      output_name: "DisconnectedAI",
+      xcargs: "DEVELOPMENT_TEAM=#{team_id} CURRENT_PROJECT_VERSION=#{build_number} MARKETING_VERSION=#{ENV.fetch('MARKETING_VERSION', '0.1.0')}",
+      export_options: {
+        method: "app-store",
+        signingStyle: "manual",
+        provisioningProfiles: {
+          bundle_id => profile_name
+        }
+      }
+    )
+
+    if ENV["SKIP_TESTFLIGHT_UPLOAD"] == "true"
+      UI.important("SKIP_TESTFLIGHT_UPLOAD=true — IPA under ios/build/, upload skipped")
+    else
+      upload_to_testflight(
+        api_key: api_key,
+        skip_waiting_for_build_processing: true,
+        distribute_external: false,
+        changelog: "CI build #{build_number}"
+      )
+    end
+  end
+end

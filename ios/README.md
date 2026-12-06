@@ -27,12 +27,19 @@ Then:
 2. Pick an iPhone simulator, or a physical device with your Development Team set under Signing & Capabilities (`DEVELOPMENT_TEAM` in the project, or Xcode UI).
 3. Run (⌘R).
 
-### TestFlight / App Store path
+### TestFlight / App Store path (no Mac)
 
-1. Set a real Development Team and unique bundle id if needed (`com.disconnectedai.app`).
-2. Add a 1024×1024 App Icon in `DisconnectedAI/Assets.xcassets/AppIcon.appiconset`.
-3. **Product → Archive**, then distribute to TestFlight or App Store Connect.
-4. `ITSAppUsesNonExemptEncryption` is already `false` for standard HTTPS-only export compliance.
+Prefer GitHub Actions → TestFlight. Step-by-step for Windows/browser only: **[TESTFLIGHT.md](./TESTFLIGHT.md)**.
+
+Summary:
+
+1. Register bundle id `com.disconnectedai.app` (or your own) + App Store Connect app.
+2. Create an App Store Connect API key; add secrets listed in `TESTFLIGHT.md`.
+3. Run workflow **iOS TestFlight** (`workflow_dispatch` or tag `ios-v*`).
+4. Internal Testing → install via the TestFlight app on iPhone.
+
+A 1024×1024 App Icon placeholder ships in `Assets.xcassets/AppIcon.appiconset`.  
+`ITSAppUsesNonExemptEncryption` is already `false` for standard HTTPS-only export compliance.
 
 ## What this shell includes
 
