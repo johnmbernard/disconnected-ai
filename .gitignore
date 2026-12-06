@@ -26,6 +26,9 @@ knowledge/*/synapse_jobs/
 /build-packages/
 *.solution/
 
+# Local solution registry object store (mock Cloud Store)
+data/registry/
+
 # Keep tiny fixtures and sample docs tracked via force-add when needed
 !data/zim/.gitkeep
 !data/zim/small.zim
