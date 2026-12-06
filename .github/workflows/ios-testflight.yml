@@ -1,0 +1,138 @@
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip_upload:
+        description: "Build and sign only — skip TestFlight upload"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "ios-v*"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-testflight.yml"
+
+concurrency:
+  group: ios-testflight-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # No Apple secrets required — proves the XcodeGen project compiles for simulator.
+  simulator-build:
+    name: Simulator compile check
+    if: github.event_name == 'pull_request'
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for iOS Simulator
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project DisconnectedAI.xcodeproj \
+            -scheme DisconnectedAI \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY=- \
+            build
+
+  # Requires App Store Connect API secrets — archive, sign, upload to TestFlight.
+  testflight:
+    name: Archive and upload to TestFlight
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/ios-v')
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APP_BUNDLE_ID: ${{ secrets.APP_BUNDLE_ID }}
+      DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
+      DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+      PROVISIONING_PROFILE_BASE64: ${{ secrets.PROVISIONING_PROFILE_BASE64 }}
+      SKIP_TESTFLIGHT_UPLOAD: ${{ (github.event_name == 'workflow_dispatch' && inputs.skip_upload) && 'true' || 'false' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify required secrets are present
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            # Indirect expansion without printing values
+            eval "val=\${$name:-}"
+            if [ -z "$val" ]; then
+              echo "::error::Missing required GitHub secret: $name"
+              missing=1
+            else
+              echo "Secret present: $name"
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "See ios/TESTFLIGHT.md for the exact secret checklist."
+            exit 1
+          fi
+          if [ -z "${APP_BUNDLE_ID:-}" ]; then
+            echo "APP_BUNDLE_ID secret not set — using default com.disconnectedai.app"
+            echo "APP_BUNDLE_ID=com.disconnectedai.app" >> "$GITHUB_ENV"
+          fi
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Set up Ruby / Bundler
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: ios
+
+      - name: Install Fastlane gems
+        run: bundle install
+
+      - name: Build, sign, and upload
+        run: bundle exec fastlane testflight_upload
+
+      - name: Upload IPA artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DisconnectedAI-ipa
+          path: |
+            ios/build/*.ipa
+            ios/build/*.xcarchive
+          if-no-files-found: ignore
+          retention-days: 14

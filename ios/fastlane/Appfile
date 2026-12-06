@@ -1,0 +1,4 @@
+# Bundle id + team are overridden from ENV in the Fastfile / CI secrets.
+# Do not put secret values in this file.
+app_identifier(ENV.fetch("APP_BUNDLE_ID", "com.disconnectedai.app"))
+team_id(ENV["APPLE_TEAM_ID"]) if ENV["APPLE_TEAM_ID"]
